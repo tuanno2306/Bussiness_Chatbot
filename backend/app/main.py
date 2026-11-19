@@ -1,0 +1,44 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from backend.app.core.config import settings
+from backend.app.api.router import api_router
+
+app = FastAPI(
+    title="Nova AI Assistant Enterprise API",
+    description="Backend API cho Hệ thống CSKH AI & RAG Doanh Nghiệp NovaSport",
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
+# Cấu hình CORS để frontend React có thể gọi API không bị chặn
+origins = [origin.strip() for origin in settings.ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Đăng ký các router
+app.include_router(api_router)
+
+@app.get("/", tags=["Health Check"])
+def root():
+    return {
+        "status": "online",
+        "service": "Nova AI Assistant Backend API",
+        "brand": "NovaSport",
+        "version": "1.0.0",
+        "docs": "/docs"
+    }
+
+@app.get("/health", tags=["Health Check"])
+def health_check():
+    return {"status": "healthy"}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.app.main:app", host="127.0.0.1", port=settings.APP_PORT, reload=True)

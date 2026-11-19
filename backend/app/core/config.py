@@ -1,0 +1,53 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from functools import lru_cache
+
+class Settings(BaseSettings):
+    APP_ENV: str = "development"
+    APP_PORT: int = 8080
+    DEBUG: bool | str = True
+    
+    # PostgreSQL Configuration
+    PG_HOST: str = "localhost"
+    PG_PORT: int = 5433
+    PG_USER: str = "finance_app"
+    PG_PASSWORD: str = ""
+    PG_DB: str = "RAG_Chatbot"
+    
+    # SMTP Email Configuration
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "Nova AI Assistant - NovaSport"
+    SMTP_USE_TLS: bool = True
+    OTP_EXPIRE_MINUTES: int = 5
+
+    # CORS Origins
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:5173"
+
+    # NVIDIA NIM LLM & Nemotron Embedding
+    NVIDIA_API_KEY: str = ""
+    NVIDIA_MODEL: str = "mistralai/mistral-large-4-1t-a52b"
+    NVIDIA_EMBEDDING_MODEL: str = "nvidia/nemotron-3.5-embed-1b"
+
+    # Milvus Vector Database
+    MILVUS_HOST: str = "localhost"
+    MILVUS_PORT: int = 19530
+    MILVUS_COLLECTION_NAME: str = "novasport_knowledge"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    @property
+    def DATABASE_URL(self) -> str:
+        return f"postgresql+psycopg2://{self.PG_USER}:{self.PG_PASSWORD}@{self.PG_HOST}:{self.PG_PORT}/{self.PG_DB}"
+
+@lru_cache()
+def get_settings() -> Settings:
+    return Settings()
+
+settings = get_settings()

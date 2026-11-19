@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trực Quan Hóa Chunks RAG NovaSport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
+</head>
+<body class="bg-slate-50 text-slate-800 p-6 md:p-10 min-h-screen">
+    <div class="max-w-6xl mx-auto space-y-6">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <h1 class="text-2xl font-black text-slate-900">Báo Cáo Phân Đoạn Tri Thức (Semantic Chunks)</h1>
+                </div>
+                <p class="text-sm text-slate-500">Toàn bộ 37 chunks tri thức đã được vector hóa (2048 dims) và lưu trong Milvus Docker</p>
+            </div>
+            <div class="flex gap-3">
+                <div class="bg-indigo-50 border border-indigo-200 px-4 py-2 rounded-xl text-center">
+                    <span class="text-xs text-indigo-600 font-bold block uppercase">Số File Nguồn</span>
+                    <span class="text-xl font-extrabold text-indigo-700">6 Files</span>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 px-4 py-2 rounded-xl text-center">
+                    <span class="text-xs text-emerald-600 font-bold block uppercase">Tổng Chunks</span>
+                    <span class="text-xl font-extrabold text-emerald-700">37 Chunks</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+            <input type="text" id="searchInput" onkeyup="filterChunks()" placeholder="🔍 Tìm kiếm chunk theo từ khóa, tiêu đề, nội dung..." class="flex-1 min-w-[280px] px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <div class="flex gap-2 text-xs font-semibold">
+                <button onclick="filterCategory('all')" class="cat-btn px-3 py-1.5 rounded-lg bg-indigo-600 text-white shadow-xs">Tất cả (37)</button>
+                <button onclick="filterCategory('faq')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">FAQ (11)</button>
+                <button onclick="filterCategory('returns')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Đổi trả (6)</button>
+                <button onclick="filterCategory('products')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Sản phẩm (6)</button>
+                <button onclick="filterCategory('shipping')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Vận chuyển (5)</button>
+                <button onclick="filterCategory('brand')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Thương hiệu (5)</button>
+                <button onclick="filterCategory('sizing')" class="cat-btn px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Tư vấn size (4)</button>
+            </div>
+        </div>
+
+        <!-- Chunks Grid -->
+        <div id="chunksContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="brand" data-text="01. giới thiệu thương hiệu novasport việt nam - 01. giới thiệu thương hiệu novasport việt nam 01_gioi_thieu_thuong_hieu.md [01. giới thiệu thương hiệu novasport việt nam > 01. giới thiệu thương hiệu novasport việt nam]
+# 01. giới thiệu thương hiệu novasport việt nam">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 01</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">BRAND</span>
+                            <span class="text-[11px] text-slate-400 font-mono">143 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM - 01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 01_gioi_thieu_thuong_hieu.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM &gt; 01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM]
+# 01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="brand" data-text="01. giới thiệu thương hiệu novasport việt nam - 1. thông tin chung về thương hiệu 01_gioi_thieu_thuong_hieu.md [01. giới thiệu thương hiệu novasport việt nam > 1. thông tin chung về thương hiệu]
+## 1. thông tin chung về thương hiệu
+- **tên thương hiệu:** novasport (công ty tnhh thời trang thể thao nova việt nam).
+- **lĩnh vực hoạt động:** sản xuất và phân phối trang phục thể thao, đồ tập gym/yoga, thời trang chạy bộ và phụ kiện thể thao thông minh.
+- **sứ mệnh:** cung cấp trang phục thể thao chất lượng cao, công nghệ vải thoáng khí hiện đại với mức giá dễ tiếp cận cho người việt.
+- **trang web chính thức:** `https://novasport.vn`
+- **kênh hỗ trợ chính:** zalo oa "novasport official", fanpage facebook "novasport vietnam", webchat trực tiếp.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 02</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">BRAND</span>
+                            <span class="text-[11px] text-slate-400 font-mono">638 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM - 1. Thông Tin Chung Về Thương Hiệu</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 01_gioi_thieu_thuong_hieu.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM &gt; 1. Thông Tin Chung Về Thương Hiệu]
+## 1. Thông Tin Chung Về Thương Hiệu
+- **Tên thương hiệu:** NovaSport (Công ty TNHH Thời Trang Thể Thao Nova Việt Nam).
+- **Lĩnh vực hoạt động:** Sản xuất và phân phối trang phục thể thao, đồ tập gym/yoga, thời trang chạy bộ và phụ kiện thể thao thông minh.
+- **Sứ mệnh:** Cung cấp trang phục thể thao chất lượng cao, công nghệ vải thoáng khí hiện đại với mức giá dễ tiếp cận cho người Việt.
+- **Trang web chính thức:** `https://novasport.vn`
+- **Kênh hỗ trợ chính:** Zalo OA "NovaSport Official", Fanpage Facebook "NovaSport Vietnam", Webchat trực tiếp.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="brand" data-text="01. giới thiệu thương hiệu novasport việt nam - 2. thông tin liên hệ & chăm sóc khách hàng 01_gioi_thieu_thuong_hieu.md [01. giới thiệu thương hiệu novasport việt nam > 2. thông tin liên hệ & chăm sóc khách hàng]
+## 2. thông tin liên hệ & chăm sóc khách hàng
+- **hotline cskh & khiếu nại:** `1900 8866` (cước phí 1.000đ/phút).
+- **hotline đặt hàng nhanh / zalo:** `0988 123 456`.
+- **email tiếp nhận phản hồi & hợp tác:** `cskh@novasport.vn` hoặc `hotro@novasport.vn`.
+- **giờ làm việc của đội ngũ cskh:**
+  - thứ hai đến thứ bảy: `08:00 - 22:00`.
+  - chủ nhật & ngày lễ: `09:00 - 18:00`.
+  - hệ thống chatbot ai tự động hỗ trợ giải đáp và tiếp nhận yêu cầu 24/7.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 03</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">BRAND</span>
+                            <span class="text-[11px] text-slate-400 font-mono">543 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM - 2. Thông Tin Liên Hệ & Chăm Sóc Khách Hàng</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 01_gioi_thieu_thuong_hieu.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM &gt; 2. Thông Tin Liên Hệ &amp; Chăm Sóc Khách Hàng]
+## 2. Thông Tin Liên Hệ &amp; Chăm Sóc Khách Hàng
+- **Hotline CSKH &amp; Khiếu nại:** `1900 8866` (Cước phí 1.000đ/phút).
+- **Hotline Đặt hàng nhanh / Zalo:** `0988 123 456`.
+- **Email tiếp nhận phản hồi &amp; hợp tác:** `cskh@novasport.vn` hoặc `hotro@novasport.vn`.
+- **Giờ làm việc của đội ngũ CSKH:**
+  - Thứ Hai đến Thứ Bảy: `08:00 - 22:00`.
+  - Chủ Nhật &amp; Ngày Lễ: `09:00 - 18:00`.
+  - Hệ thống Chatbot AI tự động hỗ trợ giải đáp và tiếp nhận yêu cầu 24/7.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="brand" data-text="01. giới thiệu thương hiệu novasport việt nam - 3. hệ thống cửa hàng & trải nghiệm (store locations) 01_gioi_thieu_thuong_hieu.md [01. giới thiệu thương hiệu novasport việt nam > 3. hệ thống cửa hàng & trải nghiệm (store locations)]
+## 3. hệ thống cửa hàng & trải nghiệm (store locations)
+hiện novasport có 4 cửa hàng trải nghiệm trực tiếp tại 2 thành phố lớn:
+
+### chi nhánh hà nội:
+1. **novasport ba đình:** số 18 kim mã, quận ba đình, hà nội. (mở cửa: 09:00 - 21:30 hàng ngày).
+2. **novasport cầu giấy:** tầng 2, tttm indochina plaza (iph), 241 xuân thủy, quận cầu giấy, hà nội. (mở cửa: 09:30 - 22:00).
+
+### chi nhánh tp. hồ chí minh:
+3. **novasport quận 1:** số 105 nguyễn trãi, phường bến thành, quận 1, tp.hcm. (mở cửa: 09:00 - 22:00 hàng ngày).
+4. **novasport thảo điền:** số 42 xuân thủy, phường thảo điền, tp. thủ đức, tp.hcm. (mở cửa: 09:00 - 21:30).">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 04</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">BRAND</span>
+                            <span class="text-[11px] text-slate-400 font-mono">731 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM - 3. Hệ Thống Cửa Hàng & Trải Nghiệm (Store Locations)</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 01_gioi_thieu_thuong_hieu.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM &gt; 3. Hệ Thống Cửa Hàng &amp; Trải Nghiệm (Store Locations)]
+## 3. Hệ Thống Cửa Hàng &amp; Trải Nghiệm (Store Locations)
+Hiện NovaSport có 4 cửa hàng trải nghiệm trực tiếp tại 2 thành phố lớn:
+
+### Chi nhánh Hà Nội:
+1. **NovaSport Ba Đình:** Số 18 Kim Mã, Quận Ba Đình, Hà Nội. (Mở cửa: 09:00 - 21:30 hàng ngày).
+2. **NovaSport Cầu Giấy:** Tầng 2, TTTM Indochina Plaza (IPH), 241 Xuân Thủy, Quận Cầu Giấy, Hà Nội. (Mở cửa: 09:30 - 22:00).
+
+### Chi nhánh TP. Hồ Chí Minh:
+3. **NovaSport Quận 1:** Số 105 Nguyễn Trãi, Phường Bến Thành, Quận 1, TP.HCM. (Mở cửa: 09:00 - 22:00 hàng ngày).
+4. **NovaSport Thảo Điền:** Số 42 Xuân Thủy, Phường Thảo Điền, TP. Thủ Đức, TP.HCM. (Mở cửa: 09:00 - 21:30).</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="brand" data-text="01. giới thiệu thương hiệu novasport việt nam - 4. cam kết thương hiệu (brand promises) 01_gioi_thieu_thuong_hieu.md [01. giới thiệu thương hiệu novasport việt nam > 4. cam kết thương hiệu (brand promises)]
+## 4. cam kết thương hiệu (brand promises)
+- 100% sản phẩm sử dụng chất liệu vải đạt chứng nhận an toàn oeko-tex standard 100.
+- chính sách **"đổi trả 60 ngày không lý do"** – khách hàng không ưng ý đều được hỗ trợ đổi hoặc hoàn tiền.
+- đổi size tận nhà miễn phí 2 chiều, khách không cần mang ra bưu điện gửi hàng.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 05</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200">BRAND</span>
+                            <span class="text-[11px] text-slate-400 font-mono">404 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM - 4. Cam Kết Thương Hiệu (Brand Promises)</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 01_gioi_thieu_thuong_hieu.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[01. GIỚI THIỆU THƯƠNG HIỆU NOVASPORT VIỆT NAM &gt; 4. Cam Kết Thương Hiệu (Brand Promises)]
+## 4. Cam Kết Thương Hiệu (Brand Promises)
+- 100% sản phẩm sử dụng chất liệu vải đạt chứng nhận an toàn Oeko-Tex Standard 100.
+- Chính sách **"Đổi trả 60 ngày không lý do"** – Khách hàng không ưng ý đều được hỗ trợ đổi hoặc hoàn tiền.
+- Đổi size tận nhà miễn phí 2 chiều, khách không cần mang ra bưu điện gửi hàng.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 02. chính sách đổi trả và hoàn tiền novasport 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 02. chính sách đổi trả và hoàn tiền novasport]
+# 02. chính sách đổi trả và hoàn tiền novasport
+
+> **ngày cập nhật gần nhất:** 01/01/2026  
+> **áp dụng cho:** tất cả các đơn hàng mua online (website, zalo, fanpage) và mua trực tiếp tại cửa hàng novasport trên toàn quốc.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 06</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">323 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT]
+# 02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT
+
+&gt; **Ngày cập nhật gần nhất:** 01/01/2026  
+&gt; **Áp dụng cho:** Tất cả các đơn hàng mua online (Website, Zalo, Fanpage) và mua trực tiếp tại cửa hàng NovaSport trên toàn quốc.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 1. thời gian áp dụng đổi trả 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 1. thời gian áp dụng đổi trả]
+## 1. thời gian áp dụng đổi trả
+- **đổi hàng / đổi size:** trong vòng **60 ngày** kể từ ngày khách hàng nhận được đơn hàng (theo xác nhận từ bưu tá giao hàng).
+- **hoàn tiền:** trong vòng **30 ngày** kể từ ngày nhận hàng nếu khách hàng không hài lòng với sản phẩm.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 07</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">343 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 1. Thời Gian Áp Dụng Đổi Trả</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 1. Thời Gian Áp Dụng Đổi Trả]
+## 1. Thời Gian Áp Dụng Đổi Trả
+- **Đổi hàng / Đổi size:** Trong vòng **60 ngày** kể từ ngày khách hàng nhận được đơn hàng (theo xác nhận từ bưu tá giao hàng).
+- **Hoàn tiền:** Trong vòng **30 ngày** kể từ ngày nhận hàng nếu khách hàng không hài lòng với sản phẩm.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 2. điều kiện đổi trả 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 2. điều kiện đổi trả]
+## 2. điều kiện đổi trả
+novasport áp dụng chính sách đổi trả linh hoạt và vì quyền lợi khách hàng tối đa:
+
+### điều kiện chấp nhận:
+- sản phẩm chưa qua giặt tẩy, không dính vết bẩn lạ hoặc có mùi nước hoa / chất tẩy rửa.
+- áo quần thể thao, áo khoác, quần jogger còn hoặc mất tem mác giấy vẫn được hỗ trợ đổi size (chỉ cần vải còn nguyên vẹn, không rách xước do va quẹt vật sắc nhọn).
+- sản phẩm mua trong các chương trình khuyến mãi, flash sale vẫn được hỗ trợ đổi size bình thường.
+
+### trường hợp không áp dụng đổi trả:
+- đồ lót thể thao (boxer, bra thể thao), tất/vớ đã mở bao bì niêm phong (để đảm bảo vệ sinh cá nhân).
+- quà tặng khuyến mãi đi kèm (túi rút, bình nước, dây kháng lực tặng kèm).
+- sản phẩm hư hỏng do tác động vật lý của người dùng (bị kéo rách, cháy xém do ủi ở nhiệt độ cao, dùng thuốc tẩy clo).">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 08</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">889 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 2. Điều Kiện Đổi Trả</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 2. Điều Kiện Đổi Trả]
+## 2. Điều Kiện Đổi Trả
+NovaSport áp dụng chính sách đổi trả linh hoạt và vì quyền lợi khách hàng tối đa:
+
+### Điều kiện chấp nhận:
+- Sản phẩm chưa qua giặt tẩy, không dính vết bẩn lạ hoặc có mùi nước hoa / chất tẩy rửa.
+- Áo quần thể thao, áo khoác, quần jogger còn hoặc mất tem mác giấy vẫn được hỗ trợ đổi size (chỉ cần vải còn nguyên vẹn, không rách xước do va quẹt vật sắc nhọn).
+- Sản phẩm mua trong các chương trình khuyến mãi, flash sale vẫn được hỗ trợ đổi size bình thường.
+
+### Trường hợp KHÔNG áp dụng đổi trả:
+- Đồ lót thể thao (Boxer, Bra thể thao), tất/vớ đã mở bao bì niêm phong (để đảm bảo vệ sinh cá nhân).
+- Quà tặng khuyến mãi đi kèm (túi rút, bình nước, dây kháng lực tặng kèm).
+- Sản phẩm hư hỏng do tác động vật lý của người dùng (bị kéo rách, cháy xém do ủi ở nhiệt độ cao, dùng thuốc tẩy clo).</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 3. chi phí đổi trả & đổi size tận nhà 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 3. chi phí đổi trả & đổi size tận nhà]
+## 3. chi phí đổi trả & đổi size tận nhà
+- **lỗi từ phía novasport:** (giao sai size, sai màu, lỗi đường may, rách vải): **miễn phí 100% phí vận chuyển 2 chiều**.
+- **đổi size theo nhu cầu của khách hàng:** **miễn phí 100%** đối với đơn hàng đầu tiên (novasport điều shipper mang size mới tới tận nơi và thu hồi sản phẩm cũ về, khách hàng không mất công đóng gói gửi bưu điện).
+- từ lần đổi thứ 2 cho cùng 1 đơn hàng: phí vận chuyển hỗ trợ là 30.000đ.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 09</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">539 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 3. Chi Phí Đổi Trả & Đổi Size Tận Nhà</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 3. Chi Phí Đổi Trả &amp; Đổi Size Tận Nhà]
+## 3. Chi Phí Đổi Trả &amp; Đổi Size Tận Nhà
+- **Lỗi từ phía NovaSport:** (Giao sai size, sai màu, lỗi đường may, rách vải): **Miễn phí 100% phí vận chuyển 2 chiều**.
+- **Đổi size theo nhu cầu của khách hàng:** **Miễn phí 100%** đối với đơn hàng đầu tiên (NovaSport điều shipper mang size mới tới tận nơi và thu hồi sản phẩm cũ về, khách hàng không mất công đóng gói gửi bưu điện).
+- Từ lần đổi thứ 2 cho cùng 1 đơn hàng: Phí vận chuyển hỗ trợ là 30.000đ.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 4. quy trình 3 bước đổi trả nhanh 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 4. quy trình 3 bước đổi trả nhanh]
+## 4. quy trình 3 bước đổi trả nhanh
+1. **bước 1 - tiếp nhận:** khách hàng nhắn tin qua zalo cskh (`0988 123 456`) hoặc gửi qua khung chat web kèm **mã đơn hàng** (ví dụ: `dh-10023`) và lý do đổi (ví dụ: muốn đổi áo polo size m sang size l).
+2. **bước 2 - điều phối:** cskh xác nhận trong vòng 15-30 phút làm việc và tạo mã đơn đổi 2 chiều.
+3. **bước 3 - giao đổi tận tay:** bưu tá liên hệ trong 1-3 ngày làm việc, mang áo mới đến tận nhà cho khách thử và nhận lại áo cũ mang về. khách hàng không cần thanh toán thêm bất kỳ khoản tiền nào.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 10</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">623 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 4. Quy Trình 3 Bước Đổi Trả Nhanh</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 4. Quy Trình 3 Bước Đổi Trả Nhanh]
+## 4. Quy Trình 3 Bước Đổi Trả Nhanh
+1. **Bước 1 - Tiếp nhận:** Khách hàng nhắn tin qua Zalo CSKH (`0988 123 456`) hoặc gửi qua khung chat Web kèm **Mã đơn hàng** (Ví dụ: `DH-10023`) và lý do đổi (ví dụ: muốn đổi áo Polo size M sang size L).
+2. **Bước 2 - Điều phối:** CSKH xác nhận trong vòng 15-30 phút làm việc và tạo mã đơn đổi 2 chiều.
+3. **Bước 3 - Giao đổi tận tay:** Bưu tá liên hệ trong 1-3 ngày làm việc, mang áo mới đến tận nhà cho khách thử và nhận lại áo cũ mang về. Khách hàng không cần thanh toán thêm bất kỳ khoản tiền nào.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="returns" data-text="02. chính sách đổi trả và hoàn tiền novasport - 5. chính sách & thời gian hoàn tiền 02_chinh_sach_doi_tra_hoan_tien.md [02. chính sách đổi trả và hoàn tiền novasport > 5. chính sách & thời gian hoàn tiền]
+## 5. chính sách & thời gian hoàn tiền
+nếu khách hàng không muốn đổi sang sản phẩm khác và có nhu cầu nhận lại tiền:
+- **phương thức hoàn tiền:** chuyển khoản trực tiếp vào số tài khoản ngân hàng của khách hàng (hoặc qua ví điện tử momo/zalopay).
+- **thời gian nhận tiền:** 
+  - khách hoàn hàng tại cửa hàng: nhận tiền mặt hoặc chuyển khoản ngay trong ngày.
+  - khách mua online: novasport chuyển khoản trong vòng **24 - 48 giờ làm việc** sau khi kho kiểm tra nhận lại hàng.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 11</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 border-amber-200">RETURNS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">560 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT - 5. Chính Sách & Thời Gian Hoàn Tiền</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 02_chinh_sach_doi_tra_hoan_tien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[02. CHÍNH SÁCH ĐỔI TRẢ VÀ HOÀN TIỀN NOVASPORT &gt; 5. Chính Sách &amp; Thời Gian Hoàn Tiền]
+## 5. Chính Sách &amp; Thời Gian Hoàn Tiền
+Nếu khách hàng không muốn đổi sang sản phẩm khác và có nhu cầu nhận lại tiền:
+- **Phương thức hoàn tiền:** Chuyển khoản trực tiếp vào số tài khoản ngân hàng của khách hàng (hoặc qua ví điện tử MoMo/ZaloPay).
+- **Thời gian nhận tiền:** 
+  - Khách hoàn hàng tại cửa hàng: Nhận tiền mặt hoặc chuyển khoản ngay trong ngày.
+  - Khách mua online: NovaSport chuyển khoản trong vòng **24 - 48 giờ làm việc** sau khi kho kiểm tra nhận lại hàng.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="shipping" data-text="03. chính sách vận chuyển và thanh toán novasport - 03. chính sách vận chuyển và thanh toán novasport 03_chinh_sach_van_chuyen_thanh_toan.md [03. chính sách vận chuyển và thanh toán novasport > 03. chính sách vận chuyển và thanh toán novasport]
+# 03. chính sách vận chuyển và thanh toán novasport
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 12</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">SHIPPING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">160 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT - 03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 03_chinh_sach_van_chuyen_thanh_toan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT &gt; 03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT]
+# 03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="shipping" data-text="03. chính sách vận chuyển và thanh toán novasport - 1. biểu phí vận chuyển toàn quốc 03_chinh_sach_van_chuyen_thanh_toan.md [03. chính sách vận chuyển và thanh toán novasport > 1. biểu phí vận chuyển toàn quốc]
+## 1. biểu phí vận chuyển toàn quốc
+novasport liên kết với các đơn vị vận chuyển hàng đầu (giao hàng tiết kiệm, giao hàng nhanh, viettel post, grabexpress):
+
+| loại đơn hàng | giá trị đơn | khu vực áp dụng | cước phí |
+| :--- | :--- | :--- | :--- |
+| **đơn hàng tiêu chuẩn** | từ **300.000đ trở lên** | toàn quốc (nội thành & ngoại tỉnh) | **miễn phí (freeship)** |
+| **đơn hàng nhỏ** | dưới 300.000đ | nội thành hà nội & tp.hcm | đồng giá **20.000đ** |
+| **đơn hàng nhỏ** | dưới 300.000đ | các tỉnh thành khác, vùng sâu vùng xa | đồng giá **30.000đ** |
+| **giao hàng hỏa tốc (2h - 4h)** | bất kỳ | nội thành hà nội & tp.hcm | **40.000đ** (hoặc chênh lệch phí grab) |
+
+> **chương trình thành viên novaclub:** khách hàng đạt hạng bạc/vàng được miễn phí vận chuyển trọn đời cho mọi đơn hàng không giới hạn giá trị tối thiểu.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 13</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">SHIPPING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">914 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT - 1. Biểu Phí Vận Chuyển Toàn Quốc</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 03_chinh_sach_van_chuyen_thanh_toan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT &gt; 1. Biểu Phí Vận Chuyển Toàn Quốc]
+## 1. Biểu Phí Vận Chuyển Toàn Quốc
+NovaSport liên kết với các đơn vị vận chuyển hàng đầu (Giao Hàng Tiết Kiệm, Giao Hàng Nhanh, Viettel Post, GrabExpress):
+
+| Loại Đơn Hàng | Giá Trị Đơn | Khu Vực Áp Dụng | Cước Phí |
+| :--- | :--- | :--- | :--- |
+| **Đơn hàng tiêu chuẩn** | Từ **300.000đ trở lên** | Toàn quốc (Nội thành &amp; Ngoại tỉnh) | **Miễn phí (Freeship)** |
+| **Đơn hàng nhỏ** | Dưới 300.000đ | Nội thành Hà Nội &amp; TP.HCM | Đồng giá **20.000đ** |
+| **Đơn hàng nhỏ** | Dưới 300.000đ | Các tỉnh thành khác, vùng sâu vùng xa | Đồng giá **30.000đ** |
+| **Giao hàng Hỏa Tốc (2h - 4h)** | Bất kỳ | Nội thành Hà Nội &amp; TP.HCM | **40.000đ** (hoặc chênh lệch phí Grab) |
+
+&gt; **Chương trình thành viên NovaClub:** Khách hàng đạt hạng Bạc/Vàng được miễn phí vận chuyển trọn đời cho mọi đơn hàng không giới hạn giá trị tối thiểu.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="shipping" data-text="03. chính sách vận chuyển và thanh toán novasport - 2. thời gian giao hàng dự kiến 03_chinh_sach_van_chuyen_thanh_toan.md [03. chính sách vận chuyển và thanh toán novasport > 2. thời gian giao hàng dự kiến]
+## 2. thời gian giao hàng dự kiến
+
+- **nội thành hà nội & tp. hồ chí minh:**
+  - tiêu chuẩn: giao trong vòng **24 giờ** (1 ngày làm việc).
+  - đặt trước 11:00 sáng: có thể nhận hàng ngay trong buổi chiều cùng ngày.
+- **ngoại thành và các tỉnh lân cận (bắc ninh, hải phòng, bình dương, đồng nai):**
+  - thời gian: **1 - 2 ngày làm việc**.
+- **các tỉnh miền trung, tây nguyên, miền tây:**
+  - thời gian: **2 - 4 ngày làm việc**.
+- **đơn hàng hỏa tốc:** giao trong vòng **2 giờ** kể từ khi nhân viên cskh xác nhận đơn.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 14</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">SHIPPING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">605 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT - 2. Thời Gian Giao Hàng Dự Kiến</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 03_chinh_sach_van_chuyen_thanh_toan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT &gt; 2. Thời Gian Giao Hàng Dự Kiến]
+## 2. Thời Gian Giao Hàng Dự Kiến
+
+- **Nội thành Hà Nội &amp; TP. Hồ Chí Minh:**
+  - Tiêu chuẩn: Giao trong vòng **24 giờ** (1 ngày làm việc).
+  - Đặt trước 11:00 sáng: Có thể nhận hàng ngay trong buổi chiều cùng ngày.
+- **Ngoại thành và các tỉnh lân cận (Bắc Ninh, Hải Phòng, Bình Dương, Đồng Nai):**
+  - Thời gian: **1 - 2 ngày làm việc**.
+- **Các tỉnh miền Trung, Tây Nguyên, miền Tây:**
+  - Thời gian: **2 - 4 ngày làm việc**.
+- **Đơn hàng Hỏa tốc:** Giao trong vòng **2 giờ** kể từ khi nhân viên CSKH xác nhận đơn.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="shipping" data-text="03. chính sách vận chuyển và thanh toán novasport - 3. quy định kiểm tra hàng (đồng kiểm) 03_chinh_sach_van_chuyen_thanh_toan.md [03. chính sách vận chuyển và thanh toán novasport > 3. quy định kiểm tra hàng (đồng kiểm)]
+## 3. quy định kiểm tra hàng (đồng kiểm)
+- **cho phép đồng kiểm:** novasport khuyến khích khách hàng **mở hộp kiểm tra sản phẩm trước khi thanh toán** tiền cho shipper (kiểm tra đúng mẫu, đúng màu sắc, đúng số lượng).
+- **quy định thử đồ:** khách hàng vui lòng chưa thử đồ ngay trước mặt shipper để tránh mất thời gian của bưu tá. bạn có thể nhận hàng, thử đồ thoải mái tại nhà sau đó, nếu không vừa size chỉ cần nhắn tin cho cskh novasport sẽ điều shipper đổi tận nơi hoàn toàn miễn phí.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 15</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">SHIPPING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">585 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT - 3. Quy Định Kiểm Tra Hàng (Đồng Kiểm)</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 03_chinh_sach_van_chuyen_thanh_toan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT &gt; 3. Quy Định Kiểm Tra Hàng (Đồng Kiểm)]
+## 3. Quy Định Kiểm Tra Hàng (Đồng Kiểm)
+- **Cho phép đồng kiểm:** NovaSport khuyến khích khách hàng **mở hộp kiểm tra sản phẩm trước khi thanh toán** tiền cho shipper (kiểm tra đúng mẫu, đúng màu sắc, đúng số lượng).
+- **Quy định thử đồ:** Khách hàng vui lòng chưa thử đồ ngay trước mặt shipper để tránh mất thời gian của bưu tá. Bạn có thể nhận hàng, thử đồ thoải mái tại nhà sau đó, nếu không vừa size chỉ cần nhắn tin cho CSKH NovaSport sẽ điều shipper đổi tận nơi hoàn toàn miễn phí.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="shipping" data-text="03. chính sách vận chuyển và thanh toán novasport - 4. các phương thức thanh toán hỗ trợ 03_chinh_sach_van_chuyen_thanh_toan.md [03. chính sách vận chuyển và thanh toán novasport > 4. các phương thức thanh toán hỗ trợ]
+## 4. các phương thức thanh toán hỗ trợ
+
+novasport hỗ trợ 4 hình thức thanh toán an toàn và tiện lợi:
+
+1. **thanh toán khi nhận hàng (cod - cash on delivery):**
+   - khách hàng kiểm tra hàng và trả tiền mặt trực tiếp cho nhân viên giao hàng.
+2. **chuyển khoản ngân hàng trực tiếp (vietqr):**
+   - số tài khoản: `998812345678`
+   - ngân hàng: `mb bank (ngân hàng quân đội)`
+   - tên chủ tài khoản: `cong ty tnhh thoi trang nova viet nam`
+   - cú pháp chuyển khoản: `[họ tên] [mã đơn hàng hoặc sđt]` (ví dụ: `nguyen van a dh10245`)
+3. **thanh toán qua cổng vnpay-qr:**
+   - quét mã qr qua ứng dụng ngân hàng hoặc ví vnpay, giảm thêm 5% (tối đa 30.000đ) khi nhập mã `vnpaynova`.
+4. **thanh toán thẻ tín dụng / ghi nợ quốc tế (visa, mastercard, jcb):**
+   - hỗ trợ thanh toán trực tuyến qua cổng bảo mật tiêu chuẩn quốc tế pci-dss.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 16</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200">SHIPPING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">918 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT - 4. Các Phương Thức Thanh Toán Hỗ Trợ</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 03_chinh_sach_van_chuyen_thanh_toan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[03. CHÍNH SÁCH VẬN CHUYỂN VÀ THANH TOÁN NOVASPORT &gt; 4. Các Phương Thức Thanh Toán Hỗ Trợ]
+## 4. Các Phương Thức Thanh Toán Hỗ Trợ
+
+NovaSport hỗ trợ 4 hình thức thanh toán an toàn và tiện lợi:
+
+1. **Thanh toán khi nhận hàng (COD - Cash On Delivery):**
+   - Khách hàng kiểm tra hàng và trả tiền mặt trực tiếp cho nhân viên giao hàng.
+2. **Chuyển khoản ngân hàng trực tiếp (VietQR):**
+   - Số tài khoản: `998812345678`
+   - Ngân hàng: `MB Bank (Ngân hàng Quân Đội)`
+   - Tên chủ tài khoản: `CONG TY TNHH THOI TRANG NOVA VIET NAM`
+   - Cú pháp chuyển khoản: `[Họ tên] [Mã đơn hàng hoặc SĐT]` (Ví dụ: `Nguyen Van A DH10245`)
+3. **Thanh toán qua Cổng VNPay-QR:**
+   - Quét mã QR qua ứng dụng ngân hàng hoặc ví VNPAY, giảm thêm 5% (tối đa 30.000đ) khi nhập mã `VNPAYNOVA`.
+4. **Thanh toán thẻ tín dụng / Ghi nợ quốc tế (Visa, Mastercard, JCB):**
+   - Hỗ trợ thanh toán trực tuyến qua cổng bảo mật tiêu chuẩn quốc tế PCI-DSS.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="sizing" data-text="04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport - 04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport 04_bang_quy_chuan_size_va_bao_quan.md [04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport > 04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport]
+# 04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 17</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-cyan-50 text-cyan-700 border-cyan-200">SIZING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">199 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT - 04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 04_bang_quy_chuan_size_va_bao_quan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT &gt; 04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT]
+# 04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="sizing" data-text="04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport - 1. bảng tư vấn chọn size chuẩn (áo thể thao & áo polo nam/unisex) 04_bang_quy_chuan_size_va_bao_quan.md [04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport > 1. bảng tư vấn chọn size chuẩn (áo thể thao & áo polo nam/unisex)]
+## 1. bảng tư vấn chọn size chuẩn (áo thể thao & áo polo nam/unisex)
+
+form dáng của novasport được thiết kế theo phom dáng người việt nam (regular fit thoải mái, tôn dáng):
+
+| kích cỡ (size) | chiều cao phù hợp | cân nặng phù hợp | vòng ngực (cm) | dài áo (cm) |
+| :--- | :--- | :--- | :--- | :--- |
+| **size s** | 1m55 – 1m62 | 48kg – 56kg | 88 – 92 | 66 |
+| **size m** | 1m63 – 1m69 | 57kg – 65kg | 93 – 97 | 68 |
+| **size l** | 1m70 – 1m76 | 66kg – 74kg | 98 – 102 | 70 |
+| **size xl** | 1m77 – 1m83 | 75kg – 83kg | 103 – 107 | 72 |
+| **size 2xl** | 1m84 – 1m90 | 84kg – 95kg | 108 – 115 | 74 |
+
+### quy tắc ưu tiên khi chọn giữa 2 size:
+- **nếu thích mặc ôm vừa người (slim-fit / fitness):** hãy chọn size theo chiều cao.
+- **nếu thích mặc rộng rãi thoải mái (oversize) hoặc có bụng:** hãy chọn tăng lên 1 size theo bảng cân nặng.
+- *ví dụ:* cao 1m72 nặng 64kg $\rightarrow$ chiều cao rơi vào size l, nhưng cân nặng rơi vào size m. nếu muốn mặc vừa người thể thao thì chọn **size m**, muốn mặc rộng thoải mái chọn **size l**.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 18</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-cyan-50 text-cyan-700 border-cyan-200">SIZING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">1167 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT - 1. Bảng Tư Vấn Chọn Size Chuẩn (Áo Thể Thao & Áo Polo Nam/Unisex)</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 04_bang_quy_chuan_size_va_bao_quan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT &gt; 1. Bảng Tư Vấn Chọn Size Chuẩn (Áo Thể Thao &amp; Áo Polo Nam/Unisex)]
+## 1. Bảng Tư Vấn Chọn Size Chuẩn (Áo Thể Thao &amp; Áo Polo Nam/Unisex)
+
+Form dáng của NovaSport được thiết kế theo phom dáng người Việt Nam (Regular Fit thoải mái, tôn dáng):
+
+| Kích Cỡ (Size) | Chiều Cao Phù Hợp | Cân Nặng Phù Hợp | Vòng Ngực (cm) | Dài Áo (cm) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Size S** | 1m55 – 1m62 | 48kg – 56kg | 88 – 92 | 66 |
+| **Size M** | 1m63 – 1m69 | 57kg – 65kg | 93 – 97 | 68 |
+| **Size L** | 1m70 – 1m76 | 66kg – 74kg | 98 – 102 | 70 |
+| **Size XL** | 1m77 – 1m83 | 75kg – 83kg | 103 – 107 | 72 |
+| **Size 2XL** | 1m84 – 1m90 | 84kg – 95kg | 108 – 115 | 74 |
+
+### Quy Tắc Ưu Tiên Khi Chọn Giữa 2 Size:
+- **Nếu thích mặc ôm vừa người (Slim-Fit / Fitness):** Hãy chọn size theo chiều cao.
+- **Nếu thích mặc rộng rãi thoải mái (Oversize) hoặc có bụng:** Hãy chọn tăng lên 1 size theo bảng cân nặng.
+- *Ví dụ:* Cao 1m72 nặng 64kg $\rightarrow$ Chiều cao rơi vào Size L, nhưng cân nặng rơi vào Size M. Nếu muốn mặc vừa người thể thao thì chọn **Size M**, muốn mặc rộng thoải mái chọn **Size L**.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="sizing" data-text="04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport - 2. bảng tư vấn size quần thể thao (quần đùi short & quần dài jogger) 04_bang_quy_chuan_size_va_bao_quan.md [04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport > 2. bảng tư vấn size quần thể thao (quần đùi short & quần dài jogger)]
+## 2. bảng tư vấn size quần thể thao (quần đùi short & quần dài jogger)
+
+| kích cỡ (size) | chiều cao (cm) | cân nặng (kg) | vòng eo (cm) | chiều dài quần dài (cm) |
+| :--- | :--- | :--- | :--- | :--- |
+| **size s** | 1m55 – 1m62 | 48 – 56kg | 68 – 74 | 92 |
+| **size m** | 1m63 – 1m69 | 57 – 65kg | 75 – 80 | 95 |
+| **size l** | 1m70 – 1m76 | 66 – 74kg | 81 – 86 | 98 |
+| **size xl** | 1m77 – 1m83 | 75 – 83kg | 87 – 92 | 101 |
+| **size 2xl** | 1m84 – 1m90 | 84 – 95kg | 93 – 100 | 104 |
+
+*lưu ý:* cạp quần của novasport là cạp thun co giãn kết hợp dây rút ẩn bên trong, co giãn linh hoạt $\pm 5\text{cm}$ vòng bụng.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 19</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-cyan-50 text-cyan-700 border-cyan-200">SIZING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">758 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT - 2. Bảng Tư Vấn Size Quần Thể Thao (Quần Đùi Short & Quần Dài Jogger)</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 04_bang_quy_chuan_size_va_bao_quan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT &gt; 2. Bảng Tư Vấn Size Quần Thể Thao (Quần Đùi Short &amp; Quần Dài Jogger)]
+## 2. Bảng Tư Vấn Size Quần Thể Thao (Quần Đùi Short &amp; Quần Dài Jogger)
+
+| Kích Cỡ (Size) | Chiều Cao (cm) | Cân Nặng (kg) | Vòng Eo (cm) | Chiều Dài Quần Dài (cm) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Size S** | 1m55 – 1m62 | 48 – 56kg | 68 – 74 | 92 |
+| **Size M** | 1m63 – 1m69 | 57 – 65kg | 75 – 80 | 95 |
+| **Size L** | 1m70 – 1m76 | 66 – 74kg | 81 – 86 | 98 |
+| **Size XL** | 1m77 – 1m83 | 75 – 83kg | 87 – 92 | 101 |
+| **Size 2XL** | 1m84 – 1m90 | 84 – 95kg | 93 – 100 | 104 |
+
+*Lưu ý:* Cạp quần của NovaSport là cạp thun co giãn kết hợp dây rút ẩn bên trong, co giãn linh hoạt $\pm 5\text{cm}$ vòng bụng.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="sizing" data-text="04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport - 3. hướng dẫn giặt và bảo quản trang phục thể thao bền đẹp 04_bang_quy_chuan_size_va_bao_quan.md [04. bảng quy chuẩn tư vấn size và hướng dẫn bảo quản novasport > 3. hướng dẫn giặt và bảo quản trang phục thể thao bền đẹp]
+## 3. hướng dẫn giặt và bảo quản trang phục thể thao bền đẹp
+
+tất cả trang phục novasport sử dụng sợi vải tổng hợp công nghệ cao (polyester microfiber, spandex, coolmax):
+
+### những điều nên làm:
+- giặt bằng nước lạnh hoặc nước ấm dưới 35 độ c để sợi vải giữ độ đàn hồi tốt nhất.
+- lộn trái mặt trong của áo/quần trước khi cho vào máy giặt (bảo vệ logo ép nhiệt và bề mặt vải).
+- phơi tại nơi thoáng mát có gió tự nhiên, tránh ánh nắng mặt trời gay gắt chiếu trực tiếp.
+- giặt chung với quần áo cùng nhóm màu (tránh giặt đồ trắng chung với đồ nhuộm màu đậm).
+
+### những điều không nên làm:
+- **tuyệt đối không dùng chất tẩy rửa mạnh hoặc thuốc tẩy chứa clo** (làm phân hủy sợi thun spandex và bạc màu vải).
+- **không sấy quần áo ở nhiệt độ cao trên 60 độ c** (chất liệu thể thao làm khô rất nhanh tự nhiên, sấy nóng có thể làm co rút áo).
+- **không là ủi trực tiếp lên phần logo cao su / phản quang**. nếu cần ủi phẳng, hãy lộn trái và ủi ở mức nhiệt thấp nhất (chế độ sợi tổng hợp/silk).">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 20</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-cyan-50 text-cyan-700 border-cyan-200">SIZING</span>
+                            <span class="text-[11px] text-slate-400 font-mono">1113 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT - 3. Hướng Dẫn Giặt Và Bảo Quản Trang Phục Thể Thao Bền Đẹp</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 04_bang_quy_chuan_size_va_bao_quan.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[04. BẢNG QUY CHUẨN TƯ VẤN SIZE VÀ HƯỚNG DẪN BẢO QUẢN NOVASPORT &gt; 3. Hướng Dẫn Giặt Và Bảo Quản Trang Phục Thể Thao Bền Đẹp]
+## 3. Hướng Dẫn Giặt Và Bảo Quản Trang Phục Thể Thao Bền Đẹp
+
+Tất cả trang phục NovaSport sử dụng sợi vải tổng hợp công nghệ cao (Polyester Microfiber, Spandex, Coolmax):
+
+### Những điều NÊN làm:
+- Giặt bằng nước lạnh hoặc nước ấm dưới 35 độ C để sợi vải giữ độ đàn hồi tốt nhất.
+- Lộn trái mặt trong của áo/quần trước khi cho vào máy giặt (bảo vệ logo ép nhiệt và bề mặt vải).
+- Phơi tại nơi thoáng mát có gió tự nhiên, tránh ánh nắng mặt trời gay gắt chiếu trực tiếp.
+- Giặt chung với quần áo cùng nhóm màu (tránh giặt đồ trắng chung với đồ nhuộm màu đậm).
+
+### Những điều KHÔNG NÊN làm:
+- **Tuyệt đối không dùng chất tẩy rửa mạnh hoặc thuốc tẩy chứa Clo** (làm phân hủy sợi thun Spandex và bạc màu vải).
+- **Không sấy quần áo ở nhiệt độ cao trên 60 độ C** (chất liệu thể thao làm khô rất nhanh tự nhiên, sấy nóng có thể làm co rút áo).
+- **Không là ủi trực tiếp lên phần logo cao su / phản quang**. Nếu cần ủi phẳng, hãy lộn trái và ủi ở mức nhiệt thấp nhất (chế độ sợi tổng hợp/Silk).</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 05. danh mục sản phẩm chủ lực novasport 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 05. danh mục sản phẩm chủ lực novasport]
+# 05. danh mục sản phẩm chủ lực novasport
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 21</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">130 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT]
+# 05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 1. áo polo thể thao cao cấp nova prodry 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 1. áo polo thể thao cao cấp nova prodry]
+## 1. áo polo thể thao cao cấp nova prodry
+- **mã sản phẩm (sku):** `polo-pro-01`
+- **giá niêm yết:** 299.000đ (giá khuyến mãi theo combo: mua 2 áo giá 549.000đ).
+- **chất liệu:** 92% polyester microfiber công nghệ dệt lỗ tổ ong + 8% spandex co giãn 4 chiều.
+- **màu sắc:** đen titan, trắng tinh khôi, xanh navy, xám khói, xanh rêu.
+- **kích cỡ:** s, m, l, xl, 2xl.
+- **đặc điểm nổi bật:**
+  - cổ áo dệt borip chống quăn gập sau 100 lần giặt.
+  - công nghệ prodry thấm hút mồ hôi và thoát hơi ẩm siêu tốc trong 3 phút.
+  - phù hợp mặc đi làm công sở, chơi golf, tennis, chạy bộ, dạo phố cuối tuần.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 22</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">686 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 1. Áo Polo Thể Thao Cao Cấp Nova ProDry</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 1. Áo Polo Thể Thao Cao Cấp Nova ProDry]
+## 1. Áo Polo Thể Thao Cao Cấp Nova ProDry
+- **Mã sản phẩm (SKU):** `POLO-PRO-01`
+- **Giá niêm yết:** 299.000đ (Giá khuyến mãi theo combo: Mua 2 áo giá 549.000đ).
+- **Chất liệu:** 92% Polyester Microfiber công nghệ dệt lỗ tổ ong + 8% Spandex co giãn 4 chiều.
+- **Màu sắc:** Đen Titan, Trắng Tinh Khôi, Xanh Navy, Xám Khói, Xanh Rêu.
+- **Kích cỡ:** S, M, L, XL, 2XL.
+- **Đặc điểm nổi bật:**
+  - Cổ áo dệt Borip chống quăn gập sau 100 lần giặt.
+  - Công nghệ ProDry thấm hút mồ hôi và thoát hơi ẩm siêu tốc trong 3 phút.
+  - Phù hợp mặc đi làm công sở, chơi golf, tennis, chạy bộ, dạo phố cuối tuần.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 2. áo thun chạy bộ siêu nhẹ nova airlite 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 2. áo thun chạy bộ siêu nhẹ nova airlite]
+## 2. áo thun chạy bộ siêu nhẹ nova airlite
+- **mã sản phẩm (sku):** `tee-air-02`
+- **giá niêm yết:** 199.000đ.
+- **chất liệu:** 100% coolmax fabric siêu mỏng nhẹ (chỉ 98 gram/áo).
+- **màu sắc:** đen dạ quang, xanh biển, đỏ cam neon, trắng bạc.
+- **kích cỡ:** s, m, l, xl.
+- **đặc điểm nổi bật:**
+  - trang bị dải phản quang an toàn 360 độ phía trước ngực và sau gáy cho người chạy bộ ban đêm.
+  - vải dệt kháng khuẩn nano silver, ngăn mùi mồ hôi cơ thể hiệu quả kể cả khi chạy cự ly dài (marathon).
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 23</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">589 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 2. Áo Thun Chạy Bộ Siêu Nhẹ Nova AirLite</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 2. Áo Thun Chạy Bộ Siêu Nhẹ Nova AirLite]
+## 2. Áo Thun Chạy Bộ Siêu Nhẹ Nova AirLite
+- **Mã sản phẩm (SKU):** `TEE-AIR-02`
+- **Giá niêm yết:** 199.000đ.
+- **Chất liệu:** 100% Coolmax Fabric siêu mỏng nhẹ (chỉ 98 gram/áo).
+- **Màu sắc:** Đen Dạ Quang, Xanh Biển, Đỏ Cam Neon, Trắng Bạc.
+- **Kích cỡ:** S, M, L, XL.
+- **Đặc điểm nổi bật:**
+  - Trang bị dải phản quang an toàn 360 độ phía trước ngực và sau gáy cho người chạy bộ ban đêm.
+  - Vải dệt kháng khuẩn Nano Silver, ngăn mùi mồ hôi cơ thể hiệu quả kể cả khi chạy cự ly dài (Marathon).
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 3. quần dài thể thao jogger co giãn 4 chiều nova flex 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 3. quần dài thể thao jogger co giãn 4 chiều nova flex]
+## 3. quần dài thể thao jogger co giãn 4 chiều nova flex
+- **mã sản phẩm (sku):** `jog-flex-03`
+- **giá niêm yết:** 349.000đ.
+- **chất liệu:** 85% polyamide bền bỉ + 15% elastane chịu lực kéo.
+- **màu sắc:** đen nhám, ghi đậm.
+- **kích cỡ:** m, l, xl, 2xl.
+- **đặc điểm nổi bật:**
+  - 2 túi sườn có khóa kéo ykk chống rơi rớt điện thoại khi vận động mạnh.
+  - gấu quần bo chun vừa vặn, tôn dáng chân, ống quần đứng không bị đùn vải.
+  - kháng nước nhẹ (chống bám bụi bẩn và giọt bắn nước mưa phùn).
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 24</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">601 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 3. Quần Dài Thể Thao Jogger Co Giãn 4 Chiều Nova Flex</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 3. Quần Dài Thể Thao Jogger Co Giãn 4 Chiều Nova Flex]
+## 3. Quần Dài Thể Thao Jogger Co Giãn 4 Chiều Nova Flex
+- **Mã sản phẩm (SKU):** `JOG-FLEX-03`
+- **Giá niêm yết:** 349.000đ.
+- **Chất liệu:** 85% Polyamide bền bỉ + 15% Elastane chịu lực kéo.
+- **Màu sắc:** Đen Nhám, Ghi Đậm.
+- **Kích cỡ:** M, L, XL, 2XL.
+- **Đặc điểm nổi bật:**
+  - 2 túi sườn có khóa kéo YKK chống rơi rớt điện thoại khi vận động mạnh.
+  - Gấu quần bo chun vừa vặn, tôn dáng chân, ống quần đứng không bị đùn vải.
+  - Kháng nước nhẹ (chống bám bụi bẩn và giọt bắn nước mưa phùn).
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 4. quần short tập gym 2 lớp tích hợp túi đựng điện thoại 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 4. quần short tập gym 2 lớp tích hợp túi đựng điện thoại]
+## 4. quần short tập gym 2 lớp tích hợp túi đựng điện thoại
+- **mã sản phẩm (sku):** `sho-2in1-04`
+- **giá niêm yết:** 249.000đ.
+- **chất liệu:** lớp ngoài vải dù gió xẻ tà linh hoạt; lớp trong là quần đùi ôm nén cơ (compression) spandex co giãn tối đa.
+- **màu sắc:** rằn ri xám, đen toàn diện, xanh than.
+- **kích cỡ:** s, m, l, xl.
+- **đặc điểm nổi bật:**
+  - lớp trong có túi ôm chặt đùi giữ chắc điện thoại màn hình 6.7 inch không bị rung lắc khi nhảy dây, tập squat, chạy bộ.
+  - có đai luồn khăn tập tiện lợi phía sau lưng quần.
+
+---">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 25</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">641 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 4. Quần Short Tập Gym 2 Lớp Tích Hợp Túi Đựng Điện Thoại</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 4. Quần Short Tập Gym 2 Lớp Tích Hợp Túi Đựng Điện Thoại]
+## 4. Quần Short Tập Gym 2 Lớp Tích Hợp Túi Đựng Điện Thoại
+- **Mã sản phẩm (SKU):** `SHO-2IN1-04`
+- **Giá niêm yết:** 249.000đ.
+- **Chất liệu:** Lớp ngoài vải dù gió xẻ tà linh hoạt; Lớp trong là quần đùi ôm nén cơ (Compression) Spandex co giãn tối đa.
+- **Màu sắc:** Rằn Ri Xám, Đen Toàn Diện, Xanh Than.
+- **Kích cỡ:** S, M, L, XL.
+- **Đặc điểm nổi bật:**
+  - Lớp trong có túi ôm chặt đùi giữ chắc điện thoại màn hình 6.7 inch không bị rung lắc khi nhảy dây, tập Squat, chạy bộ.
+  - Có đai luồn khăn tập tiện lợi phía sau lưng quần.
+
+---</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="products" data-text="05. danh mục sản phẩm chủ lực novasport - 5. áo khoác gió thể thao chống nước ultrashield 05_danh_muc_san_pham_chu_luc.md [05. danh mục sản phẩm chủ lực novasport > 5. áo khoác gió thể thao chống nước ultrashield]
+## 5. áo khoác gió thể thao chống nước ultrashield
+- **mã sản phẩm (sku):** `jkt-shield-05`
+- **giá niêm yết:** 449.000đ.
+- **chất liệu:** vải tráng màng polyurethane chống thấm nước cấp độ 4, cản gió 100%.
+- **màu sắc:** đen, xanh rêu phối đen, xám bạc.
+- **kích cỡ:** m, l, xl, 2xl.
+- **đặc điểm nổi bật:**
+  - có mũ trùm đầu giấu kín trong cổ áo khi không sử dụng.
+  - gấp gọn lại thành một chiếc túi nhỏ kích thước bằng bàn tay, thuận tiện bỏ vào cốp xe hoặc balo.">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 26</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-blue-50 text-blue-700 border-blue-200">PRODUCTS</span>
+                            <span class="text-[11px] text-slate-400 font-mono">560 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT - 5. Áo Khoác Gió Thể Thao Chống Nước UltraShield</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 05_danh_muc_san_pham_chu_luc.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[05. DANH MỤC SẢN PHẨM CHỦ LỰC NOVASPORT &gt; 5. Áo Khoác Gió Thể Thao Chống Nước UltraShield]
+## 5. Áo Khoác Gió Thể Thao Chống Nước UltraShield
+- **Mã sản phẩm (SKU):** `JKT-SHIELD-05`
+- **Giá niêm yết:** 449.000đ.
+- **Chất liệu:** Vải tráng màng Polyurethane chống thấm nước cấp độ 4, cản gió 100%.
+- **Màu sắc:** Đen, Xanh Rêu Phối Đen, Xám Bạc.
+- **Kích cỡ:** M, L, XL, 2XL.
+- **Đặc điểm nổi bật:**
+  - Có mũ trùm đầu giấu kín trong cổ áo khi không sử dụng.
+  - Gấp gọn lại thành một chiếc túi nhỏ kích thước bằng bàn tay, thuận tiện bỏ vào cốp xe hoặc balo.</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-01: mua đơn hàng bao nhiêu thì được miễn phí ship? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-01: mua đơn hàng bao nhiêu thì được miễn phí ship?
+- **câu hỏi của khách:** có được freeship không? đơn bao nhiêu thì miễn phí ship vậy shop? phí ship tính thế nào?
+- **trả lời:** novasport miễn phí vận chuyển toàn quốc (freeship) cho tất cả các đơn hàng có giá trị từ **300.000đ trở lên**. đối với đơn hàng dưới 300.000đ, phí ship đồng giá là 20.000đ (nội thành hà nội & tp.hcm) và 30.000đ (ngoại tỉnh).
+- **từ khóa:** [freeship, phí ship, cước vận chuyển, 300k]
+- **danh mục:** vận chuyển">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 27</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">561 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-01: Mua đơn hàng bao nhiêu thì được miễn phí ship?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-01: Mua đơn hàng bao nhiêu thì được miễn phí ship?
+- **Câu hỏi của khách:** Có được freeship không? Đơn bao nhiêu thì miễn phí ship vậy shop? Phí ship tính thế nào?
+- **Trả lời:** NovaSport miễn phí vận chuyển toàn quốc (Freeship) cho tất cả các đơn hàng có giá trị từ **300.000đ trở lên**. Đối với đơn hàng dưới 300.000đ, phí ship đồng giá là 20.000đ (nội thành Hà Nội &amp; TP.HCM) và 30.000đ (ngoại tỉnh).
+- **Từ khóa:** [freeship, phí ship, cước vận chuyển, 300k]
+- **Danh mục:** Vận chuyển</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-02: đặt hàng thì bao lâu tôi nhận được? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-02: đặt hàng thì bao lâu tôi nhận được?
+- **câu hỏi của khách:** bao lâu thì hàng tới? ship về đà nẵng mất mấy ngày? ở hà nội đặt sáng nay chiều có không?
+- **trả lời:** 
+  - tại nội thành hà nội & tp.hcm: giao nhanh trong vòng **24 giờ**. nếu bạn đặt trước 11:00 sáng, bưu tá có thể giao ngay trong buổi chiều cùng ngày.
+  - các tỉnh thành khác: thời gian giao hàng thông thường từ **2 đến 4 ngày làm việc**.
+  - nếu bạn cần gấp trong nội thành, novasport có hỗ trợ dịch vụ **giao hỏa tốc trong 2 giờ** với mức phí 40.000đ.
+- **từ khóa:** [thời gian giao hàng, bao lâu nhận được, hỏa tốc 2h]
+- **danh mục:** vận chuyển">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 28</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">690 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-02: Đặt hàng thì bao lâu tôi nhận được?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-02: Đặt hàng thì bao lâu tôi nhận được?
+- **Câu hỏi của khách:** Bao lâu thì hàng tới? Ship về Đà Nẵng mất mấy ngày? Ở Hà Nội đặt sáng nay chiều có không?
+- **Trả lời:** 
+  - Tại nội thành Hà Nội &amp; TP.HCM: Giao nhanh trong vòng **24 giờ**. Nếu bạn đặt trước 11:00 sáng, bưu tá có thể giao ngay trong buổi chiều cùng ngày.
+  - Các tỉnh thành khác: Thời gian giao hàng thông thường từ **2 đến 4 ngày làm việc**.
+  - Nếu bạn cần gấp trong nội thành, NovaSport có hỗ trợ dịch vụ **Giao Hỏa Tốc trong 2 giờ** với mức phí 40.000đ.
+- **Từ khóa:** [thời gian giao hàng, bao lâu nhận được, hỏa tốc 2h]
+- **Danh mục:** Vận chuyển</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-03: nhận hàng tôi có được kiểm tra hoặc thử đồ không? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-03: nhận hàng tôi có được kiểm tra hoặc thử đồ không?
+- **câu hỏi của khách:** có cho kiểm hàng trước khi trả tiền không? có được mặc thử không em?
+- **trả lời:** novasport hoàn toàn **cho phép bạn mở hộp đồng kiểm** số lượng, mẫu mã và màu sắc trước khi thanh toán tiền cho shipper. bạn vui lòng chưa thử đồ ngay trước mặt shipper để tránh mất thời gian của bưu tá; bạn có thể nhận đồ và thử thoải mái tại nhà sau đó, nếu không vừa size novasport sẽ điều shipper đến tận nhà đổi size mới miễn phí 100%.
+- **từ khóa:** [đồng kiểm, kiểm tra hàng, thử đồ, xem hàng]
+- **danh mục:** giao nhận">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 29</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">660 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-03: Nhận hàng tôi có được kiểm tra hoặc thử đồ không?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-03: Nhận hàng tôi có được kiểm tra hoặc thử đồ không?
+- **Câu hỏi của khách:** Có cho kiểm hàng trước khi trả tiền không? Có được mặc thử không em?
+- **Trả lời:** NovaSport hoàn toàn **cho phép bạn mở hộp đồng kiểm** số lượng, mẫu mã và màu sắc trước khi thanh toán tiền cho shipper. Bạn vui lòng chưa thử đồ ngay trước mặt shipper để tránh mất thời gian của bưu tá; bạn có thể nhận đồ và thử thoải mái tại nhà sau đó, nếu không vừa size NovaSport sẽ điều shipper đến tận nhà đổi size mới miễn phí 100%.
+- **Từ khóa:** [đồng kiểm, kiểm tra hàng, thử đồ, xem hàng]
+- **Danh mục:** Giao nhận</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-04: tôi mua về mặc bị chật/rộng thì đổi size thế nào? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-04: tôi mua về mặc bị chật/rộng thì đổi size thế nào?
+- **câu hỏi của khách:** đổi size áo thế nào shop? mặc chật có đổi được không? đổi hàng có mất phí không?
+- **trả lời:** novasport hỗ trợ **đổi size tận nhà trong vòng 60 ngày** hoàn toàn miễn phí cho lần đổi đầu tiên. bạn chỉ cần gửi tin nhắn kèm mã đơn hàng và size muốn đổi, novasport sẽ gửi shipper mang áo mới đến tận nhà đổi và nhận lại áo cũ về, bạn không cần ra bưu điện gửi hàng.
+- **từ khóa:** [đổi size, chật rộng, đổi hàng tận nhà, 60 ngày]
+- **danh mục:** chính sách đổi trả">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 30</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">612 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-04: Tôi mua về mặc bị chật/rộng thì đổi size thế nào?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-04: Tôi mua về mặc bị chật/rộng thì đổi size thế nào?
+- **Câu hỏi của khách:** Đổi size áo thế nào shop? Mặc chật có đổi được không? Đổi hàng có mất phí không?
+- **Trả lời:** NovaSport hỗ trợ **đổi size tận nhà trong vòng 60 ngày** hoàn toàn miễn phí cho lần đổi đầu tiên. Bạn chỉ cần gửi tin nhắn kèm Mã đơn hàng và size muốn đổi, NovaSport sẽ gửi shipper mang áo mới đến tận nhà đổi và nhận lại áo cũ về, bạn không cần ra bưu điện gửi hàng.
+- **Từ khóa:** [đổi size, chật rộng, đổi hàng tận nhà, 60 ngày]
+- **Danh mục:** Chính sách đổi trả</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-05: đồ mua sale/khuyến mãi có được đổi trả không? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-05: đồ mua sale/khuyến mãi có được đổi trả không?
+- **câu hỏi của khách:** mua hàng giảm giá có được đổi size không shop? hàng flash sale có bảo hành không?
+- **trả lời:** có! tại novasport, tất cả các sản phẩm mua trong chương trình khuyến mãi hoặc flash sale vẫn được áp dụng chính sách **đổi size và hỗ trợ bình thường** như sản phẩm nguyên giá.
+- **từ khóa:** [hàng sale, giảm giá, flash sale, đổi hàng khuyến mãi]
+- **danh mục:** chính sách đổi trả">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 31</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">524 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-05: Đồ mua sale/khuyến mãi có được đổi trả không?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-05: Đồ mua sale/khuyến mãi có được đổi trả không?
+- **Câu hỏi của khách:** Mua hàng giảm giá có được đổi size không shop? Hàng flash sale có bảo hành không?
+- **Trả lời:** Có! Tại NovaSport, tất cả các sản phẩm mua trong chương trình khuyến mãi hoặc Flash Sale vẫn được áp dụng chính sách **đổi size và hỗ trợ bình thường** như sản phẩm nguyên giá.
+- **Từ khóa:** [hàng sale, giảm giá, flash sale, đổi hàng khuyến mãi]
+- **Danh mục:** Chính sách đổi trả</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-06: làm sao để tôi được hoàn lại tiền nếu không ưng ý? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-06: làm sao để tôi được hoàn lại tiền nếu không ưng ý?
+- **câu hỏi của khách:** không thích có được trả hàng lấy lại tiền không? hoàn tiền mất bao lâu?
+- **trả lời:** nếu không hài lòng với sản phẩm, bạn được quyền yêu cầu **hoàn tiền 100% trong vòng 30 ngày** kể từ ngày nhận hàng. sau khi kho novasport nhận lại sản phẩm (còn nguyên vẹn, chưa giặt tẩy), tiền sẽ được chuyển khoản trực tiếp vào tài khoản ngân hàng của bạn trong vòng **24 - 48 giờ làm việc**.
+- **từ khóa:** [hoàn tiền, trả hàng lấy lại tiền, refund, 30 ngày]
+- **danh mục:** hoàn tiền">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 32</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">624 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-06: Làm sao để tôi được hoàn lại tiền nếu không ưng ý?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-06: Làm sao để tôi được hoàn lại tiền nếu không ưng ý?
+- **Câu hỏi của khách:** Không thích có được trả hàng lấy lại tiền không? Hoàn tiền mất bao lâu?
+- **Trả lời:** Nếu không hài lòng với sản phẩm, bạn được quyền yêu cầu **hoàn tiền 100% trong vòng 30 ngày** kể từ ngày nhận hàng. Sau khi kho NovaSport nhận lại sản phẩm (còn nguyên vẹn, chưa giặt tẩy), tiền sẽ được chuyển khoản trực tiếp vào tài khoản ngân hàng của bạn trong vòng **24 - 48 giờ làm việc**.
+- **Từ khóa:** [hoàn tiền, trả hàng lấy lại tiền, refund, 30 ngày]
+- **Danh mục:** Hoàn tiền</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-07: tư vấn size: cao 1m70 nặng 65kg nên mặc size gì? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-07: tư vấn size: cao 1m70 nặng 65kg nên mặc size gì?
+- **câu hỏi của khách:** cao 1m7 nặng 65 cân mặc size nào? 1m70 65kg mặc l hay m?
+- **trả lời:** với chiều cao 1m70 và cân nặng 65kg:
+  - nếu bạn thích mặc ôm gọn gàng, tôn dáng thể thao (form chuẩn): bạn nên chọn **size m**.
+  - nếu bạn thích mặc thoải mái, rộng rãi một chút hoặc có bụng: bạn nên chọn **size l**.
+- **từ khóa:** [tư vấn size, 1m70, 65kg, chọn size]
+- **danh mục:** tư vấn kích cỡ">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 33</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">522 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-07: Tư vấn size: Cao 1m70 nặng 65kg nên mặc size gì?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-07: Tư vấn size: Cao 1m70 nặng 65kg nên mặc size gì?
+- **Câu hỏi của khách:** Cao 1m7 nặng 65 cân mặc size nào? 1m70 65kg mặc L hay M?
+- **Trả lời:** Với chiều cao 1m70 và cân nặng 65kg:
+  - Nếu bạn thích mặc ôm gọn gàng, tôn dáng thể thao (Form chuẩn): Bạn nên chọn **Size M**.
+  - Nếu bạn thích mặc thoải mái, rộng rãi một chút hoặc có bụng: Bạn nên chọn **Size L**.
+- **Từ khóa:** [tư vấn size, 1m70, 65kg, chọn size]
+- **Danh mục:** Tư vấn kích cỡ</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-08: áo polo nova prodry có giặt máy được không? có bị xù lông không? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-08: áo polo nova prodry có giặt máy được không? có bị xù lông không?
+- **câu hỏi của khách:** áo thun này giặt máy giặt có hỏng không? cổ áo có bị nhăn xoăn không? có xù lông không?
+- **trả lời:** áo polo prodry được dệt từ sợi microfiber cao cấp kết hợp cổ áo dệt borip chuyên dụng, hoàn toàn **giặt máy thoải mái không lo xù lông hay quăn mép cổ áo**. bạn chỉ cần lưu ý lộn trái áo khi giặt và không giặt chung với quần áo có móc khóa kim loại sắc nhọn.
+- **từ khóa:** [giặt máy, xù lông, quăn cổ, độ bền, bảo quản]
+- **danh mục:** bảo quản sản phẩm">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 34</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">622 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-08: Áo Polo Nova ProDry có giặt máy được không? Có bị xù lông không?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-08: Áo Polo Nova ProDry có giặt máy được không? Có bị xù lông không?
+- **Câu hỏi của khách:** Áo thun này giặt máy giặt có hỏng không? Cổ áo có bị nhăn xoăn không? Có xù lông không?
+- **Trả lời:** Áo Polo ProDry được dệt từ sợi Microfiber cao cấp kết hợp cổ áo dệt Borip chuyên dụng, hoàn toàn **giặt máy thoải mái không lo xù lông hay quăn mép cổ áo**. Bạn chỉ cần lưu ý lộn trái áo khi giặt và không giặt chung với quần áo có móc khóa kim loại sắc nhọn.
+- **Từ khóa:** [giặt máy, xù lông, quăn cổ, độ bền, bảo quản]
+- **Danh mục:** Bảo quản sản phẩm</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-09: novasport có những cửa hàng nào ở hà nội và tp.hcm? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-09: novasport có những cửa hàng nào ở hà nội và tp.hcm?
+- **câu hỏi của khách:** shop có cửa hàng ở đâu? địa chỉ shop ở hà nội/sài gòn chỗ nào để qua thử đồ?
+- **trả lời:** novasport hiện có 4 chi nhánh:
+  - **hà nội:** 18 kim mã (ba đình) & tầng 2 tttm iph 241 xuân thủy (cầu giấy).
+  - **tp.hcm:** 105 nguyễn trãi (quận 1) & 42 xuân thủy (thảo điền, tp. thủ đức).
+  - các cửa hàng mở cửa từ 09:00 đến 21:30 hàng ngày.
+- **từ khóa:** [địa chỉ cửa hàng, showroom, chi nhánh, xem trực tiếp]
+- **danh mục:** cửa hàng">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 35</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">585 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-09: NovaSport có những cửa hàng nào ở Hà Nội và TP.HCM?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-09: NovaSport có những cửa hàng nào ở Hà Nội và TP.HCM?
+- **Câu hỏi của khách:** Shop có cửa hàng ở đâu? Địa chỉ shop ở Hà Nội/Sài Gòn chỗ nào để qua thử đồ?
+- **Trả lời:** NovaSport hiện có 4 chi nhánh:
+  - **Hà Nội:** 18 Kim Mã (Ba Đình) &amp; Tầng 2 TTTM IPH 241 Xuân Thủy (Cầu Giấy).
+  - **TP.HCM:** 105 Nguyễn Trãi (Quận 1) &amp; 42 Xuân Thủy (Thảo Điền, TP. Thủ Đức).
+  - Các cửa hàng mở cửa từ 09:00 đến 21:30 hàng ngày.
+- **Từ khóa:** [địa chỉ cửa hàng, showroom, chi nhánh, xem trực tiếp]
+- **Danh mục:** Cửa hàng</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-10: tôi muốn tra cứu tình trạng đơn hàng của tôi đang ở đâu? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-10: tôi muốn tra cứu tình trạng đơn hàng của tôi đang ở đâu?
+- **câu hỏi của khách:** đơn hàng của tôi gửi chưa? tra cứu đơn hàng dh-10023 giúp mình với?
+- **trả lời:** bạn vui lòng cung cấp **mã đơn hàng** (dạng `dh-xxxxx`) hoặc **số điện thoại đặt hàng**. hệ thống cskh sẽ tra cứu hành trình bưu tá và báo lại ngay tình trạng đơn cho bạn!
+- **từ khóa:** [tra cứu đơn hàng, kiểm tra đơn hàng, mã đơn, vận đơn]
+- **danh mục:** đơn hàng">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 36</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">506 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-10: Tôi muốn tra cứu tình trạng đơn hàng của tôi đang ở đâu?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-10: Tôi muốn tra cứu tình trạng đơn hàng của tôi đang ở đâu?
+- **Câu hỏi của khách:** Đơn hàng của tôi gửi chưa? Tra cứu đơn hàng DH-10023 giúp mình với?
+- **Trả lời:** Bạn vui lòng cung cấp **Mã đơn hàng** (dạng `DH-xxxxx`) hoặc **Số điện thoại đặt hàng**. Hệ thống CSKH sẽ tra cứu hành trình bưu tá và báo lại ngay tình trạng đơn cho bạn!
+- **Từ khóa:** [tra cứu đơn hàng, kiểm tra đơn hàng, mã đơn, vận đơn]
+- **Danh mục:** Đơn hàng</div>
+                </div>
+            </div>
+        
+            <div class="chunk-card bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:shadow-md transition" data-category="faq" data-text="faq-11: tại sao giá của novasport cao hơn một số mẫu áo thun bán ngoài chợ hay shopee? 06_faq_hoi_dap_cskh_toan_dien.md [06. bộ hỏi đáp toàn diện cskh novasport (atomic faq dataset)]
+### faq-11: tại sao giá của novasport cao hơn một số mẫu áo thun bán ngoài chợ hay shopee?
+- **câu hỏi của khách:** sao áo polo đắt thế shop? bên shop x bán có 99k mà bên bạn 299k?
+- **trả lời:** áo của novasport sử dụng chất liệu vải thể thao microfiber đạt chuẩn quốc tế oeko-tex standard 100 (không chứa hóa chất gây kích ứng da khi ra nhiều mồ hôi), đường may cuộn mép 4 kim 6 chỉ chắc chắn và cổ dệt chống quăn xù. ngoài ra, novasport cam kết chính sách **bảo hành đổi trả 60 ngày tận nhà và hoàn tiền 100% nếu không hài lòng**, đảm bảo quyền lợi tối đa và sự an tâm tuyệt đối cho bạn.
+- **từ khóa:** [so sánh giá, đắt hơn, chất lượng, cam kết]
+- **danh mục:** xử lý từ chối">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-slate-400">#CHUNK 37</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-purple-50 text-purple-700 border-purple-200">FAQ</span>
+                            <span class="text-[11px] text-slate-400 font-mono">742 chars</span>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-900 text-sm mb-1 leading-snug">FAQ-11: Tại sao giá của NovaSport cao hơn một số mẫu áo thun bán ngoài chợ hay Shopee?</h3>
+                    <div class="text-[11px] text-indigo-600 font-medium mb-3 flex items-center gap-1">
+                        📁 06_faq_hoi_dap_cskh_toan_dien.md
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap max-h-56 overflow-y-auto leading-relaxed select-all">[06. BỘ HỎI ĐÁP TOÀN DIỆN CSKH NOVASPORT (ATOMIC FAQ DATASET)]
+### FAQ-11: Tại sao giá của NovaSport cao hơn một số mẫu áo thun bán ngoài chợ hay Shopee?
+- **Câu hỏi của khách:** Sao áo polo đắt thế shop? Bên shop X bán có 99k mà bên bạn 299k?
+- **Trả lời:** Áo của NovaSport sử dụng chất liệu vải thể thao Microfiber đạt chuẩn quốc tế Oeko-Tex Standard 100 (không chứa hóa chất gây kích ứng da khi ra nhiều mồ hôi), đường may cuộn mép 4 kim 6 chỉ chắc chắn và cổ dệt chống quăn xù. Ngoài ra, NovaSport cam kết chính sách **bảo hành đổi trả 60 ngày tận nhà và hoàn tiền 100% nếu không hài lòng**, đảm bảo quyền lợi tối đa và sự an tâm tuyệt đối cho bạn.
+- **Từ khóa:** [so sánh giá, đắt hơn, chất lượng, cam kết]
+- **Danh mục:** Xử lý từ chối</div>
+                </div>
+            </div>
+        
+        </div>
+    </div>
+
+    <script>
+        function filterChunks() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const cards = document.querySelectorAll('.chunk-card');
+            cards.forEach(card => {
+                const text = card.getAttribute('data-text');
+                card.style.display = text.includes(query) ? '' : 'none';
+            });
+        }
+
+        function filterCategory(cat) {
+            const cards = document.querySelectorAll('.chunk-card');
+            cards.forEach(card => {
+                if (cat === 'all' || card.getAttribute('data-category') === cat) {
+                    card.style.display = '';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-600', 'text-white');
+                btn.classList.add('bg-slate-100', 'text-slate-700');
+            });
+            event.target.classList.remove('bg-slate-100', 'text-slate-700');
+            event.target.classList.add('bg-indigo-600', 'text-white');
+        }
+    </script>
+</body>
+</html>
