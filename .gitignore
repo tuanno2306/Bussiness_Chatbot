@@ -67,6 +67,10 @@ out/
 # ==============================================================================
 # Vector Database, Databases & Storage
 # ==============================================================================
+# Milvus, MinIO & etcd local Docker volumes (TUYỆT ĐỐI KHÔNG COMMIT)
+backend/data/volumes/
+data/volumes/
+
 # Qdrant local storage
 qdrant_data/
 storage/
