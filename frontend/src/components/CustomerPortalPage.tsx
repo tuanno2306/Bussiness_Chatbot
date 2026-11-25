@@ -96,7 +96,8 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
-          history: currentHistory.slice(-6).map(m => ({ sender: m.sender, text: m.text }))
+          history: currentHistory.slice(-6).map(m => ({ sender: m.sender, text: m.text })),
+          customer_email: customerEmail || undefined
         })
       });
 
@@ -304,14 +305,10 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
                     </div>
                   )}
 
-                  {/* Sources tag for bot messages */}
-                  {m.sources && m.sources.length > 0 && (
-                    <div className="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-500 flex items-center justify-between">
-                      <span className="flex items-center gap-1 font-mono">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        Trích dẫn: {m.sources.join(', ')}
-                      </span>
-                      <span className="text-slate-400 font-mono">{m.timestamp}</span>
+                  {/* Timestamp for bot messages (without internal file citations) */}
+                  {m.sender === 'bot' && m.text && (
+                    <div className="mt-1.5 text-[10px] text-slate-400 text-right font-mono">
+                      {m.timestamp}
                     </div>
                   )}
                 </div>

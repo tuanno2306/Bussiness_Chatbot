@@ -32,6 +32,8 @@ import {
   Check
 } from 'lucide-react';
 import { ConversationItem, UserRole } from '../types';
+import { PolicyManagerSection } from './PolicyManagerSection';
+import { FinanceTransactionsSection } from './FinanceTransactionsSection';
 
 interface DashboardPageProps {
   userRole?: UserRole;
@@ -725,6 +727,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           </div>
         )}
+
+        {/* =================================================================== */}
+        {/* BENTO ROW 4: POLICY & KNOWLEDGE BASE MANAGEMENT (ADMIN ONLY) */}
+        {/* =================================================================== */}
+        {userRole === 'admin' && <PolicyManagerSection />}
+
+        {/* =================================================================== */}
+        {/* BENTO ROW 5: PAYROLL & DEMO TRANSACTIONS (ADMIN ONLY) */}
+        {/* =================================================================== */}
+        {userRole === 'admin' && <FinanceTransactionsSection />}
 
       </main>
 

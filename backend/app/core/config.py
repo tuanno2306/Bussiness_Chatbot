@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     MILVUS_PORT: int = 19530
     MILVUS_COLLECTION_NAME: str = "novasport_knowledge"
 
+    # Hybrid Search (Dense + BM25 Sparse)
+    HYBRID_SEARCH_ENABLED: bool = True
+    BM25_VOCAB_PATH: str = "backend/knowledge_base/bm25_vocab.json"
+    HYBRID_CANDIDATE_K: int = 20
+    HYBRID_RRF_K: int = 60
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -16,6 +16,7 @@ rag_service = RAGService()
 class ChatStreamRequest(BaseModel):
     message: str = Field(..., min_length=1, description="Nội dung tin nhắn khách hàng")
     history: Optional[List[Dict[str, Any]]] = Field(default=[], description="Lịch sử tin nhắn trước đó")
+    customer_email: Optional[str] = Field(default=None, description="Email khách hàng đang đăng nhập (chỉ dùng tra cứu đơn hàng)")
 
 @router.post(
     "/stream",
@@ -31,7 +32,11 @@ async def chat_stream(request: ChatStreamRequest):
     """
     async def event_generator():
         try:
-            async for chunk in rag_service.stream_chat(request.message, request.history):
+            async for chunk in rag_service.stream_chat(
+                request.message,
+                request.history,
+                customer_email=request.customer_email,
+            ):
                 yield f"data: {chunk}\n\n"
         except Exception as e:
             logger.error(f"Lỗi SSE generator: {str(e)}")

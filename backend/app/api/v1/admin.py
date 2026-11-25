@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.models.db import Employee, User, Manager
-from backend.app.models.schemas import UserResponse, AuthResponse
+from backend.app.models.schemas import UserResponse, AuthResponse, UpdateSalaryRequest
 from backend.app.services.auth_service import AuthService
 from backend.app.core.security import hash_password
 
@@ -17,6 +17,7 @@ class CreateStaffRequest(BaseModel):
     password: str = Field(..., min_length=6, description="Mật khẩu khởi tạo ban đầu")
     phone_number: Optional[str] = Field(None, max_length=20, description="Số điện thoại nội bộ")
     assigned_team: Optional[str] = Field(default="CSKH Trực Tuyến NovaSport", description="Bộ phận trực")
+    salary: float = Field(default=12000000, ge=0, description="Mức lương cơ bản (VNĐ)")
 
 @router.get(
     "/staff",
@@ -54,6 +55,7 @@ def create_staff_member(request: CreateStaffRequest, db: Session = Depends(get_d
         full_name=request.full_name.strip(),
         phone_number=request.phone_number.strip() if request.phone_number else None,
         assigned_team=request.assigned_team or "CSKH Trực Tuyến NovaSport",
+        salary=request.salary,
         is_active=True,
         is_online=False
     )
@@ -97,6 +99,54 @@ def toggle_staff_status(user_id: uuid.UUID, db: Session = Depends(get_db)):
         success=True,
         message=f"Đã {status_str} tài khoản của nhân viên {staff.full_name}!",
         user=UserResponse.model_validate(staff)
+    )
+
+
+@router.patch(
+    "/staff/{user_id}/salary",
+    response_model=AuthResponse,
+    summary="Sếp cập nhật mức lương cho Nhân viên Tư vấn"
+)
+def update_staff_salary(user_id: uuid.UUID, request: UpdateSalaryRequest, db: Session = Depends(get_db)):
+    staff = db.query(Employee).filter(Employee.id == user_id).first()
+    if not staff:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy nhân viên.")
+    staff.salary = request.salary
+    db.commit()
+    db.refresh(staff)
+    return AuthResponse(
+        success=True,
+        message=f"Đã cập nhật lương cho {staff.full_name} thành {int(request.salary):,} VNĐ.",
+        user=UserResponse.model_validate(staff)
+    )
+
+
+@router.get(
+    "/managers",
+    response_model=List[UserResponse],
+    summary="Lấy danh sách Quản lý (Sếp) kèm mức lương"
+)
+def get_managers_list(db: Session = Depends(get_db)):
+    managers = db.query(Manager).order_by(Manager.created_at.desc()).all()
+    return [UserResponse.model_validate(m) for m in managers]
+
+
+@router.patch(
+    "/managers/{user_id}/salary",
+    response_model=AuthResponse,
+    summary="Cập nhật mức lương cho Quản lý"
+)
+def update_manager_salary(user_id: uuid.UUID, request: UpdateSalaryRequest, db: Session = Depends(get_db)):
+    manager = db.query(Manager).filter(Manager.id == user_id).first()
+    if not manager:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy quản lý.")
+    manager.salary = request.salary
+    db.commit()
+    db.refresh(manager)
+    return AuthResponse(
+        success=True,
+        message=f"Đã cập nhật lương quản lý {manager.full_name} thành {int(request.salary):,} VNĐ.",
+        user=UserResponse.model_validate(manager)
     )
 
 @router.get(

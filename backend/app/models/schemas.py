@@ -42,6 +42,7 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     is_verified: bool
+    salary: float = 0
     created_at: datetime
 
     class Config:
@@ -51,3 +52,40 @@ class AuthResponse(BaseModel):
     success: bool
     message: str
     user: Optional[UserResponse] = None
+
+
+class UpdateSalaryRequest(BaseModel):
+    salary: float = Field(..., ge=0, description="Mức lương hàng tháng (VNĐ)")
+
+
+class TransactionCreateRequest(BaseModel):
+    customer_name: str = Field(..., min_length=2, max_length=100)
+    customer_email: Optional[str] = Field(None, max_length=255)
+    product_name: str = Field(..., min_length=2, max_length=255)
+    product_sku: Optional[str] = Field(None, max_length=64)
+    size: Optional[str] = Field(None, max_length=20)
+    quantity: int = Field(default=1, ge=1)
+    unit_price: float = Field(..., gt=0)
+    payment_method: Literal["COD", "Chuyển khoản", "VNPay", "MoMo"] = "VNPay"
+    status: Literal["pending", "paid", "shipping", "completed", "returned", "cancelled"] = "completed"
+
+
+class TransactionResponse(BaseModel):
+    id: uuid.UUID
+    order_code: str
+    user_id: Optional[uuid.UUID] = None
+    customer_name: str
+    customer_email: Optional[str] = None
+    product_name: str
+    product_sku: Optional[str] = None
+    size: Optional[str] = None
+    quantity: int
+    unit_price: float
+    total_amount: float
+    payment_method: str
+    status: str
+    handled_by_id: Optional[uuid.UUID] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True

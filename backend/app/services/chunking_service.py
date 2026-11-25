@@ -28,7 +28,9 @@ class ChunkingService:
 
     def chunk_file(self, filepath: Path) -> List[Dict]:
         content = filepath.read_text(encoding="utf-8")
-        filename = filepath.name
+        return self.chunk_content(filepath.name, content)
+
+    def chunk_content(self, filename: str, content: str) -> List[Dict]:
 
         # Xác định category dựa trên tên file
         category = "general"
