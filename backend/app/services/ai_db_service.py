@@ -1,6 +1,7 @@
 import logging
 import re
 from typing import List, Optional
+from sqlalchemy import or_
 
 from backend.app.core.database import SessionLocal
 # PHÂN QUYỀN TỐI THIỂU (LEAST PRIVILEGE):
@@ -52,27 +53,42 @@ class AIDataAccessService:
         try:
             lines: List[str] = []
 
+            if not customer_email or not customer_email.strip():
+                return "- Khách hàng chưa đăng nhập/xác thực email tài khoản nên không thể tra cứu thông tin đơn hàng cá nhân."
+
+            clean_email = customer_email.strip().lower()
+            user = db.query(User).filter(User.email == clean_email).first()
+            ownership_filter = (
+                or_(Transaction.customer_email == clean_email, Transaction.user_id == user.id)
+                if user
+                else (Transaction.customer_email == clean_email)
+            )
+
             if order_codes:
                 code = order_codes[0].upper()
-                tx = db.query(Transaction).filter(Transaction.order_code == code).first()
+                tx = (
+                    db.query(Transaction)
+                    .filter(Transaction.order_code == code, ownership_filter)
+                    .first()
+                )
                 if tx:
-                    # Nếu có customer_email đăng nhập, chỉ hiển thị chi tiết nếu khớp hoặc là đơn demo chung
                     lines.append(
-                        f"- Mã đơn #{tx.order_code}: Sản phẩm '{tx.product_name}' "
+                        f"- Mã đơn #{tx.order_code} (thuộc tài khoản của Quý khách): Sản phẩm '{tx.product_name}' "
                         f"(SKU: {tx.product_sku or 'N/A'}, Size: {tx.size or 'N/A'}, SL: {tx.quantity}), "
                         f"Tổng tiền: {self._format_vnd(float(tx.total_amount))}, "
                         f"Thanh toán: {tx.payment_method}, Trạng thái: {tx.status}, "
                         f"Ngày đặt: {tx.created_at.strftime('%d/%m/%Y %H:%M')}."
                     )
                 else:
-                    lines.append(f"- Không tìm thấy đơn hàng có mã #{code} trong hệ thống.")
+                    lines.append(
+                        f"- Không tìm thấy đơn hàng #{code} thuộc tài khoản của Quý khách "
+                        f"(hệ thống chỉ cho phép tra cứu đơn hàng thuộc chính tài khoản đang đăng nhập)."
+                    )
 
-            elif customer_email:
-                clean_email = customer_email.strip().lower()
-                user = db.query(User).filter(User.email == clean_email).first()
+            else:
                 txs = (
                     db.query(Transaction)
-                    .filter(Transaction.customer_email == clean_email)
+                    .filter(ownership_filter)
                     .order_by(Transaction.created_at.desc())
                     .limit(5)
                     .all()
@@ -90,7 +106,7 @@ class AIDataAccessService:
                             f"- {self._format_vnd(float(tx.total_amount))} - {tx.payment_method} - Trạng thái: {tx.status}"
                         )
                 else:
-                    lines.append("- Hiện chưa ghi nhận đơn hàng nào gắn với email tài khoản này.")
+                    lines.append("- Hiện chưa ghi nhận đơn hàng nào gắn với tài khoản của Quý khách.")
 
             return "\n".join(lines)
         except Exception as e:

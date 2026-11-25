@@ -27,7 +27,7 @@ class RAGService:
             api_key=settings.NVIDIA_API_KEY,
             temperature=0.2,
             max_completion_tokens=4096,
-            model_kwargs={"reasoning_effort": "low"},
+            model_kwargs={"chat_template_kwargs": {"enable_thinking": False}},
         )
 
     def reload_sparse_vocab(self) -> bool:

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # NVIDIA NIM LLM & Nemotron Embedding
     NVIDIA_API_KEY: str = ""
-    NVIDIA_MODEL: str = "mistralai/mistral-large-4-1t-a52b"
+    NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     NVIDIA_EMBEDDING_MODEL: str = "nvidia/nemotron-3.5-embed-1b"
 
     # Milvus Vector Database

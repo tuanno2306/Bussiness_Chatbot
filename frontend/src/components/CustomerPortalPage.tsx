@@ -105,11 +105,11 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
         throw new Error('Không thể kết nối API chat streaming');
       }
 
-      setIsTyping(false);
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let accumulatedText = '';
       let detectedSources: string[] = [];
+      let receivedFirstToken = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -128,6 +128,10 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
           try {
             const parsed = JSON.parse(jsonStr);
             if (parsed.type === 'token' && parsed.content) {
+              if (!receivedFirstToken) {
+                receivedFirstToken = true;
+                setIsTyping(false);
+              }
               accumulatedText += parsed.content;
               setMessages(prev =>
                 prev.map(m =>
@@ -150,6 +154,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
         }
       }
 
+      setIsTyping(false);
       // Xử lý widget phụ nếu câu hỏi liên quan đến mã vận đơn cụ thể
       if (text.includes('8821')) {
         setMessages(prev =>
@@ -198,8 +203,8 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
       {/* Top Header */}
       <header className="h-16 bg-white border-b border-slate-200/90 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20">
-            <Bot className="w-5 h-5" />
+          <div className={`w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 ${isTyping ? 'ring-2 ring-indigo-300' : ''}`}>
+            <Bot className={`w-5 h-5 ${isTyping ? 'animate-spin' : ''}`} />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -264,7 +269,9 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
 
         {/* Messages Stream Container */}
         <div className="flex-1 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-sm overflow-y-auto min-h-[380px] max-h-[520px] space-y-4">
-          {messages.map((m) => (
+          {messages
+            .filter(m => m.sender === 'user' || m.text || m.orderInfo)
+            .map((m) => (
             <div
               key={m.id}
               className={`flex gap-3 ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -335,17 +342,15 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
             </div>
           ))}
 
-          {/* Typing Indicator */}
+          {/* Spinning Company Logo Reasoning Indicator */}
           {isTyping && (
             <div className="flex gap-3 items-center">
-              <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25">
+                <Bot className="w-4 h-4 animate-spin" />
               </div>
-              <div className="bg-slate-50 border border-slate-200/80 px-4 py-2.5 rounded-2xl rounded-tl-none flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce"></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.2s]"></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.4s]"></span>
-                <span className="text-[11px] text-slate-500 font-medium ml-1">Trợ lý AI đang tra cứu câu trả lời...</span>
+              <div className="bg-slate-50 border border-slate-200/80 px-4 py-2.5 rounded-2xl rounded-tl-none flex items-center gap-2.5">
+                <div className="w-5 h-5 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin shrink-0" />
+                <span className="text-[11px] text-slate-600 font-medium">Nova AI đang suy luận câu hỏi của Quý khách...</span>
               </div>
             </div>
           )}
