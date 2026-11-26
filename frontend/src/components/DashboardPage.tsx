@@ -34,9 +34,12 @@ import {
 import { ConversationItem, UserRole } from '../types';
 import { PolicyManagerSection } from './PolicyManagerSection';
 import { FinanceTransactionsSection } from './FinanceTransactionsSection';
+import { LiveTriagePanel } from './LiveTriagePanel';
 
 interface DashboardPageProps {
   userRole?: UserRole;
+  userName?: string;
+  userEmail?: string;
   onLogout?: () => void;
 }
 
@@ -94,7 +97,8 @@ const mockConversations: ConversationItem[] = [
 ];
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ 
-  userRole = 'admin', 
+  userRole = 'admin',
+  userName,
   onLogout 
 }) => {
   const [conversations, setConversations] = useState<ConversationItem[]>(mockConversations);
@@ -102,11 +106,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   
   // Interactive mini test chat state
   const [testInput, setTestInput] = useState('');
-  const [testMessages, setTestMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string; source?: string }>>([
+  const [testMessages, setTestMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([
     {
       role: 'assistant',
-      text: 'Xin chào! Em là Trợ lý AI CSKH nội bộ. Bạn có thể thử nghiệm hỏi chính sách hoặc gọi tool tra cứu đơn hàng tại đây ạ.',
-      source: 'chinh-sach-noi-bo.pdf'
+      text: 'Xin chào! Em là Trợ lý CSKH nội bộ. Anh/Chị có thể tra cứu nhanh chính sách đổi trả, vận chuyển hoặc kiểm tra thông tin sản phẩm tại đây ạ.'
     }
   ]);
   const [isTyping, setIsTyping] = useState(false);
@@ -158,30 +161,61 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     alert(`⚡ Bạn đã tiếp quản phiên chat của ${name}. Bot đã chuyển quyền điều khiển cho bạn.`);
   };
 
-  const handleSendTest = (e: React.FormEvent) => {
+  const handleSendTest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!testInput.trim()) return;
 
-    const userMsg = testInput;
+    const userMsg = testInput.trim();
     setTestMessages(prev => [...prev, { role: 'user', text: userMsg }]);
     setTestInput('');
     setIsTyping(true);
 
-    setTimeout(() => {
-      setIsTyping(false);
-      let reply = 'Theo chính sách CSKH, đơn hàng thời trang được hỗ trợ đổi size miễn phí trong 7 ngày kể từ khi nhận hàng (nguyên tem mác).';
-      let docSource = 'chinh-sach-doi-tra-2026.pdf';
-      
-      if (userMsg.includes('8821')) {
-        reply = 'Hệ thống vừa gọi Tool API kiểm tra đơn hàng #DH-8821: Giao Hàng Nhanh đang vận chuyển, dự kiến giao trong ngày mai.';
-        docSource = 'Sales API: GET /api/orders/DH-8821';
+    try {
+      const res = await fetch('http://localhost:8080/api/v1/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: userMsg,
+          customer_email: 'admin-sandbox@novasport.vn',
+          customer_name: 'Nội bộ CSKH',
+        }),
+      });
+      if (!res.ok || !res.body) throw new Error('Lỗi kết nối RAG API');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let replyText = '';
+      let sources: string[] = [];
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const lines = decoder.decode(value, { stream: true }).split('\n');
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          try {
+            const parsed = JSON.parse(trimmed.replace(/^data:\s*/, ''));
+            if (parsed.type === 'token' && parsed.content) replyText += parsed.content;
+            if (parsed.type === 'done' && parsed.sources) sources = parsed.sources;
+          } catch {
+            // skip partial chunk
+          }
+        }
       }
 
       setTestMessages(prev => [
-        ...prev, 
-        { role: 'assistant', text: reply, source: docSource }
+        ...prev,
+        { role: 'assistant', text: replyText || 'Không có phản hồi.' },
       ]);
-    }, 600);
+    } catch {
+      setTestMessages(prev => [
+        ...prev,
+        { role: 'assistant', text: 'Không thể kết nối máy chủ hỗ trợ.' },
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const handleCreateStaff = async (e: React.FormEvent) => {
@@ -282,13 +316,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm tracking-tight text-slate-900">Nova AI Assistant</span>
               <span className="text-slate-300">/</span>
-              <span className="text-xs font-mono font-medium text-slate-500">NovaSport AI</span>
+              <span className="text-xs font-mono font-medium text-slate-500">NovaSport CSKH</span>
             </div>
-          </div>
-
-          <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600">
-            <Cpu className="w-3.5 h-3.5 text-indigo-600" />
-            <span className="font-medium">Gemini 2.0 Flash + Hybrid RAG</span>
           </div>
         </div>
 
@@ -313,8 +342,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           {/* User Role Badge & Logout */}
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center font-mono text-xs font-bold text-indigo-700" title={userRole === 'admin' ? 'Quản trị viên (Sếp)' : 'Nhân viên Tư vấn'}>
-              {userRole === 'admin' ? 'AD' : 'TV'}
+            <div className="hidden md:block text-right">
+              <span className="block text-xs font-bold text-slate-800">
+                {userRole === 'admin' ? `QL - ${userName || 'Quản lý'}` : `CSKH - ${userName || 'Nhân viên Tư vấn'}`}
+              </span>
+            </div>
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center font-mono text-xs font-bold text-indigo-700" title={userName || (userRole === 'admin' ? 'Quản lý' : 'Nhân viên Tư vấn')}>
+              {userRole === 'admin' ? 'QL' : 'CS'}
             </div>
             <button 
               onClick={onLogout}
@@ -346,7 +380,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Giám sát chất lượng RAG, lượng truy cập đa kênh và can thiệp kịp thời (Human-in-the-Loop).
+              Theo dõi hội thoại khách hàng, tiếp nhận xử lý yêu cầu và vận hành đội ngũ CSKH.
             </p>
           </div>
 
@@ -411,7 +445,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {/* Metric 3 */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Độ chính xác RAG</span>
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Mức độ hài lòng</span>
               <div className="w-8 h-8 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center">
                 <ShieldCheck className="w-4 h-4" />
               </div>
@@ -419,10 +453,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="mt-4 flex items-baseline justify-between">
               <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">97.2%</span>
               <span className="inline-flex items-center text-xs font-mono font-bold text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded-full border border-cyan-200">
-                0% Ảo giác
+                Đánh giá tốt
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2">Đo lường tự động qua Ragas</p>
+            <p className="text-[11px] text-slate-400 mt-2">Phản hồi tích cực từ khách hàng</p>
           </div>
 
           {/* Metric 4 */}
@@ -449,149 +483,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* =================================================================== */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
-          {/* Left: Live Conversation Triage */}
-          <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                    <span>Hội Thoại Trực Tiếp (Live Triage)</span>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">Theo dõi thời gian thực & can thiệp khi độ tin cậy thấp.</p>
-                </div>
+          {/* Left: Live Conversation Triage (Real PostgreSQL + HITL) */}
+          <LiveTriagePanel userRole={userRole} currentUserName={userName} />
 
-                <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs">
-                  <button
-                    onClick={() => setActiveFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                      activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Tất cả
-                  </button>
-                  <button
-                    onClick={() => setActiveFilter('needs_attention')}
-                    className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
-                      activeFilter === 'needs_attention' ? 'bg-amber-100 text-amber-800 font-bold' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>Cần hỗ trợ</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Items List */}
-              <div className="space-y-2.5">
-                {filteredConversations.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`p-3.5 rounded-xl border transition-all duration-150 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      c.status === 'needs_attention'
-                        ? 'bg-amber-50/70 border-amber-200 hover:border-amber-300'
-                        : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate">{c.customerName}</span>
-                        <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200 uppercase">
-                          {c.channel}
-                        </span>
-                        <span className="text-[10px] text-slate-400">{c.timestamp}</span>
-                      </div>
-                      <p className="text-xs text-slate-800 font-medium truncate">{c.lastMessage}</p>
-                      {c.botReplyPreview && (
-                        <p className="text-[11px] text-slate-500 truncate">Bot: {c.botReplyPreview}</p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <span className={`block font-mono text-xs font-bold ${
-                          c.ragConfidence >= 90 ? 'text-emerald-600' : c.ragConfidence >= 75 ? 'text-cyan-600' : 'text-amber-600'
-                        }`}>
-                          {c.ragConfidence}% tin cậy
-                        </span>
-                        <span className="text-[10px] text-slate-400">
-                          {c.status === 'needs_attention' ? 'Yêu cầu người' : 'Tự động hóa'}
-                        </span>
-                      </div>
-
-                      {c.status === 'needs_attention' && (
-                        <button
-                          onClick={() => handleTakeover(c.id, c.customerName)}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1 transition shadow-xs cursor-pointer"
-                        >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          <span>Tiếp Quản</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400 font-mono">
-              <span>Đang kết nối WebSocket Webhook</span>
-              <span>4 / 4 phiên đồng bộ</span>
-            </div>
-          </div>
-
-          {/* Right: Knowledge Base Ingestion & Test Sandbox */}
+          {/* Right: Internal Quick CSKH Lookup Console */}
           <div className="lg:col-span-5 space-y-6">
-            
-            {/* Knowledge Ingestion Card */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                  <Database className="w-4 h-4 text-indigo-600" />
-                  <span>Kho Tri Thức & Vector Index</span>
-                </h2>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Qdrant Sync
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
-                  <span className="block text-[11px] font-medium text-slate-500">Tài liệu đã học</span>
-                  <span className="text-lg font-extrabold font-mono text-slate-900">42 files</span>
-                  <span className="block text-[10px] text-slate-400 mt-0.5">PDF, Word, Markdown</span>
-                </div>
-                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
-                  <span className="block text-[11px] font-medium text-slate-500">Vector Chunks</span>
-                  <span className="text-lg font-extrabold font-mono text-slate-900">1,840</span>
-                  <span className="block text-[10px] text-slate-400 mt-0.5">BAAI/bge-m3 dense</span>
-                </div>
-              </div>
-
-              {/* Upload trigger zone */}
-              <div 
-                onClick={() => alert('Mở dialog kéo thả tài liệu để index vào Vector DB')}
-                className="p-4 rounded-xl border border-dashed border-indigo-200 hover:border-indigo-500 hover:bg-indigo-50/40 text-center cursor-pointer transition-all duration-200 bg-indigo-50/10"
-              >
-                <FileText className="w-6 h-6 text-indigo-600 mx-auto mb-1.5 opacity-80" />
-                <p className="text-xs font-semibold text-slate-800">Kéo thả tài liệu doanh nghiệp vào đây</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Tự động chunking ngữ nghĩa & re-index</p>
-              </div>
-            </div>
-
-            {/* Test Sandbox Playground */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between h-[280px]">
-              <div>
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full min-h-[460px]">
+              <div className="flex-1 flex flex-col min-h-0">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Test Prompt & RAG Console</span>
+                    <span>Tra Cứu Nhanh Chính Sách CSKH</span>
                   </h3>
-                  <span className="text-[10px] font-mono text-slate-400">Live Simulator</span>
+                  <span className="text-[10px] font-mono text-slate-400">Hỗ trợ nội bộ</span>
                 </div>
 
                 {/* Messages Box */}
-                <div className="h-40 overflow-y-auto space-y-2.5 pr-1 text-xs">
+                <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
                   {testMessages.map((m, idx) => (
                     <div 
                       key={idx} 
@@ -601,41 +509,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           : 'bg-slate-100 border-slate-200/80 text-slate-800 mr-2'
                       }`}
                     >
-                      <p className="leading-relaxed">{m.text}</p>
-                      {m.source && (
-                        <div className="mt-1 pt-1 border-t border-slate-200 text-[10px] text-slate-500 flex items-center justify-between">
-                          <span>Nguồn: {m.source}</span>
-                          <span className="text-emerald-600 font-mono font-bold">100% Grounded</span>
-                        </div>
-                      )}
+                      <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>
                     </div>
                   ))}
                   {isTyping && (
                     <div className="text-[10px] text-indigo-600 font-mono animate-pulse">
-                      Bot đang streaming câu trả lời...
+                      Đang tra cứu thông tin...
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Input */}
-              <form onSubmit={handleSendTest} className="mt-2 flex items-center gap-2">
+              <form onSubmit={handleSendTest} className="mt-3 flex items-center gap-2">
                 <input
                   type="text"
                   value={testInput}
                   onChange={(e) => setTestInput(e.target.value)}
-                  placeholder="Hỏi thử: đổi trả hàng, đơn #DH-8821..."
-                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 transition"
+                  placeholder="Hỏi nhanh chính sách đổi trả, vận chuyển, size..."
+                  className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 transition"
                 />
                 <button
                   type="submit"
-                  className="p-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition cursor-pointer shadow-xs"
+                  className="p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition cursor-pointer shadow-xs"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </form>
             </div>
-
           </div>
 
         </div>

@@ -153,7 +153,7 @@ export const PolicyManagerSection: React.FC = () => {
 
   const handleDelete = async () => {
     if (!selectedFile || isCreating) return;
-    if (!window.confirm(`Xóa policy "${selectedFile}" và đồng bộ lại Milvus Vector DB?`)) return;
+    if (!window.confirm(`Xóa chính sách "${selectedFile}" và cập nhật lại hệ thống?`)) return;
 
     setSaving(true);
     setAlert(null);
@@ -185,16 +185,11 @@ export const PolicyManagerSection: React.FC = () => {
               <Database className="w-4 h-4" />
             </div>
             <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-              Quản Lý Tri Thức &amp; Policy (Milvus Hybrid Vector DB)
+              Quản Lý Chính Sách &amp; Tri Thức CSKH
             </h2>
-            {vectorStatus && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {vectorStatus.hybrid_ready ? 'Hybrid Ready' : 'Dense Only'} • {vectorStatus.sparse_vocab_size} tokens
-              </span>
-            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Manager chỉnh sửa Markdown tại đây sẽ tự động re-chunk, cập nhật Dense + BM25 Sparse Vector và hot-reload Chatbot.
+            Quản lý chỉnh sửa nội dung chính sách tại đây sẽ tự động cập nhật ngay cho hệ thống tư vấn khách hàng.
           </p>
         </div>
 
@@ -321,14 +316,14 @@ export const PolicyManagerSection: React.FC = () => {
               className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              <span>{saving ? 'Đang đồng bộ Milvus...' : 'Lưu & Đồng bộ Vector DB'}</span>
+              <span>{saving ? 'Đang cập nhật...' : 'Lưu & Cập Nhật Chính Sách'}</span>
             </button>
           </div>
 
           {previewChunks && (
             <div className="mt-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200 max-h-56 overflow-y-auto space-y-2">
               <div className="text-[11px] font-bold text-slate-700">
-                Xem trước: {previewChunks.length} chunks sẽ được nạp vào Milvus
+                Xem trước: {previewChunks.length} đoạn nội dung sẽ được cập nhật
               </div>
               {previewChunks.map((c, idx) => (
                 <div key={idx} className="p-2.5 rounded-lg bg-white border border-slate-200/80 text-[11px]">

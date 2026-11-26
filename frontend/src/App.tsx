@@ -44,7 +44,14 @@ export const App: React.FC = () => {
   }
 
   // Quản trị viên (Admin) hoặc Nhân viên Tư vấn -> chuyển tới Dashboard Quản Trị
-  return <DashboardPage userRole={userRole} onLogout={handleLogout} />;
+  return (
+    <DashboardPage
+      userRole={userRole}
+      userName={currentUser?.fullName}
+      userEmail={currentUser?.email}
+      onLogout={handleLogout}
+    />
+  );
 };
 
 export default App;

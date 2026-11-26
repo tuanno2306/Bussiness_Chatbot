@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.core.config import settings
+from backend.app.core.database import Base, engine
 from backend.app.api.router import api_router
+import backend.app.models.db  # noqa: F401 - ensure all ORM models are registered before create_all
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Nova AI Assistant Enterprise API",

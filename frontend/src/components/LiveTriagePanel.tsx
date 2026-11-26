@@ -1,0 +1,673 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  MessageSquare,
+  Package,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { UserRole } from '../types';
+
+interface ConversationRow {
+  id: string;
+  customer_email: string;
+  customer_name: string;
+  title: string;
+  status: string;
+  escalation_target?: string | null;
+  escalation_reason?: string | null;
+  assigned_handler_name?: string | null;
+  last_confidence: number;
+  last_message?: string | null;
+  bot_reply_preview?: string | null;
+  message_count: number;
+  updated_at: string;
+}
+
+interface ChatMsg {
+  id: string;
+  sender: string;
+  sender_name?: string | null;
+  content: string;
+  confidence?: number | null;
+  is_unclear_flagged: boolean;
+  created_at: string;
+}
+
+interface CustomerOrder {
+  id: string;
+  order_code: string;
+  product_name: string;
+  product_sku?: string;
+  size?: string;
+  quantity: number;
+  total_amount: number;
+  payment_method: string;
+  status: string;
+  created_at: string;
+}
+
+interface LiveTriagePanelProps {
+  userRole: UserRole;
+  currentUserName?: string;
+}
+
+const formatHandlerName = (role: UserRole, rawName?: string): string => {
+  const prefix = role === 'admin' ? 'QL' : 'CSKH';
+  const fallback = role === 'admin' ? 'Quản lý' : 'Nhân viên Tư vấn';
+  const clean = (rawName || fallback).trim();
+  if (clean.startsWith('QL - ') || clean.startsWith('CSKH - ')) {
+    return clean;
+  }
+  return `${prefix} - ${clean}`;
+};
+
+const API_BASE = 'http://localhost:8080/api/v1/admin/conversations';
+
+const formatVND = (val: number) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  escalated_manager: {
+    label: 'Báo Quản lý',
+    cls: 'bg-rose-100 text-rose-800 border-rose-300',
+  },
+  escalated_staff: {
+    label: 'Gửi Nhân viên',
+    cls: 'bg-amber-100 text-amber-800 border-amber-300',
+  },
+  in_progress: {
+    label: 'Đang hỗ trợ',
+    cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+  },
+  resolved: {
+    label: 'Đã hoàn tất',
+    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  bot_handling: {
+    label: 'AI tự động',
+    cls: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+};
+
+const ORDER_STATUS_STYLE: Record<string, string> = {
+  completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  refunded: 'bg-teal-50 text-teal-700 border-teal-200',
+  returned: 'bg-amber-50 text-amber-800 border-amber-200',
+  paid: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  shipping: 'bg-sky-50 text-sky-700 border-sky-200',
+  cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
+export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, currentUserName }) => {
+  const displayHandlerName = formatHandlerName(userRole, currentUserName);
+  const [conversations, setConversations] = useState<ConversationRow[]>([]);
+  const [activeFilter, setActiveFilter] = useState<'all' | 'needs_attention' | 'escalated_manager'>(
+    userRole === 'agent' ? 'needs_attention' : 'all'
+  );
+  const [loading, setLoading] = useState(false);
+
+  const [selectedConv, setSelectedConv] = useState<ConversationRow | null>(null);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [updatingOrder, setUpdatingOrder] = useState<string | null>(null);
+
+  const fetchConversations = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}?filter=${activeFilter}`);
+      if (res.ok) {
+        setConversations(await res.json());
+      }
+    } catch (err) {
+      console.error('Lỗi tải danh sách hội thoại HITL:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchConversationDetails = async (convId: string) => {
+    try {
+      const [msgRes, ordRes] = await Promise.all([
+        fetch(`${API_BASE}/${convId}/messages`),
+        fetch(`${API_BASE}/${convId}/orders`),
+      ]);
+      if (msgRes.ok) setMessages(await msgRes.json());
+      if (ordRes.ok) setCustomerOrders(await ordRes.json());
+    } catch (err) {
+      console.error('Lỗi tải chi tiết hội thoại:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchConversations();
+    const timer = setInterval(fetchConversations, 5000);
+    return () => clearInterval(timer);
+  }, [activeFilter]);
+
+  useEffect(() => {
+    if (!selectedConv) return;
+    fetchConversationDetails(selectedConv.id);
+    const timer = setInterval(() => fetchConversationDetails(selectedConv.id), 4000);
+    return () => clearInterval(timer);
+  }, [selectedConv?.id]);
+
+  const handleOpenConversation = async (conv: ConversationRow) => {
+    setSelectedConv(conv);
+    await fetchConversationDetails(conv.id);
+  };
+
+  const handleTakeover = async (conv: ConversationRow) => {
+    const res = await fetch(`${API_BASE}/${conv.id}/takeover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handler_name: displayHandlerName }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setSelectedConv(data.conversation);
+      await fetchConversationDetails(conv.id);
+      await fetchConversations();
+    }
+  };
+
+  const handleEscalateToManager = async () => {
+    if (!selectedConv) return;
+    const reason = window.prompt(
+      'Nhập lý do chuyển vượt cấp lên Quản lý (Admin):',
+      selectedConv.escalation_reason || 'Cần Quản lý phê duyệt hoàn tiền / xử lý khiếu nại.'
+    );
+    if (reason === null) return;
+
+    const res = await fetch(`${API_BASE}/${selectedConv.id}/escalate-manager`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        reason,
+        staff_name: displayHandlerName,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setSelectedConv(data.conversation);
+      await fetchConversationDetails(selectedConv.id);
+      await fetchConversations();
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderCode: string, newStatus: string) => {
+    if (!selectedConv) return;
+    setUpdatingOrder(orderCode);
+    try {
+      const res = await fetch(`${API_BASE}/${selectedConv.id}/orders/${encodeURIComponent(orderCode)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: newStatus,
+          note: newStatus === 'refunded' ? 'Đã xử lý hoàn tiền về tài khoản khách hàng' : '',
+        }),
+      });
+      if (res.ok) {
+        await fetchConversationDetails(selectedConv.id);
+      }
+    } finally {
+      setUpdatingOrder(null);
+    }
+  };
+
+  const handleInsertOrderToReply = (o: CustomerOrder) => {
+    const statusText =
+      o.status === 'refunded'
+        ? 'đã được hoàn tiền thành công'
+        : o.status === 'returned'
+        ? 'đã tiếp nhận hoàn trả (tiền sẽ được hoàn về tài khoản trong 24-48h làm việc)'
+        : `hiện có trạng thái "${o.status}"`;
+    setReplyText(
+      `Chào Anh/Chị ${selectedConv?.customer_name || ''}, em đã kiểm tra đơn #${o.order_code} (${o.product_name} - ${formatVND(
+        o.total_amount
+      )}): đơn ${statusText} ạ. Anh/Chị kiểm tra lại giúp em nhé!`
+    );
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedConv || !replyText.trim()) return;
+    setSendingReply(true);
+    try {
+      const res = await fetch(`${API_BASE}/${selectedConv.id}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sender_role: userRole === 'admin' ? 'manager' : 'agent',
+          sender_name: displayHandlerName,
+          content: replyText.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setReplyText('');
+        setSelectedConv(data.conversation);
+        await fetchConversationDetails(selectedConv.id);
+        await fetchConversations();
+      }
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleResolve = async () => {
+    if (!selectedConv) return;
+    const res = await fetch(`${API_BASE}/${selectedConv.id}/resolve`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      setSelectedConv(data.conversation);
+      await fetchConversationDetails(selectedConv.id);
+      await fetchConversations();
+    }
+  };
+
+  const pendingCount = conversations.filter(
+    (c) => c.status === 'escalated_staff' || c.status === 'escalated_manager'
+  ).length;
+
+  return (
+    <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+      <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-2 flex-wrap">
+              <span>Hội Thoại Trực Tiếp &amp; Xử Lý Yêu Cầu (HITL)</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+              {pendingCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                  {pendingCount} yêu cầu đang chờ
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Xem yêu cầu khách gửi, kiểm tra đơn hàng thực tế và phản hồi trực tiếp cho khách hàng.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs self-start sm:self-auto">
+            <button
+              onClick={() => setActiveFilter('all')}
+              className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tất cả
+            </button>
+            <button
+              onClick={() => setActiveFilter('needs_attention')}
+              className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                activeFilter === 'needs_attention' ? 'bg-amber-100 text-amber-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Cần hỗ trợ</span>
+            </button>
+            {userRole === 'admin' && (
+              <button
+                onClick={() => setActiveFilter('escalated_manager')}
+                className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                  activeFilter === 'escalated_manager' ? 'bg-rose-100 text-rose-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Cấp Quản lý</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+          {conversations.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              Không có yêu cầu nào trong bộ lọc này.
+            </div>
+          ) : (
+            conversations.map((c) => {
+              const badge = STATUS_BADGE[c.status] || STATUS_BADGE.bot_handling;
+              const isEscalated = c.status === 'escalated_staff' || c.status === 'escalated_manager';
+              const confPct = Math.round((c.last_confidence || 0) * 100);
+              return (
+                <div
+                  key={c.id}
+                  className={`p-3.5 rounded-xl border transition-all duration-150 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    c.status === 'escalated_manager'
+                      ? 'bg-rose-50/70 border-rose-200 hover:border-rose-300'
+                      : c.status === 'escalated_staff'
+                      ? 'bg-amber-50/70 border-amber-200 hover:border-amber-300'
+                      : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 truncate">{c.customer_name}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {new Date(c.updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-800 font-medium truncate">
+                      {c.last_message || c.title}
+                    </p>
+                    {c.escalation_reason && (isEscalated || c.status === 'in_progress') && (
+                      <p className="text-[11px] text-rose-700 font-medium truncate flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                        <span>Vấn đề: {c.escalation_reason}</span>
+                      </p>
+                    )}
+                    {!c.escalation_reason && c.bot_reply_preview && (
+                      <p className="text-[11px] text-slate-500 truncate">Bot: {c.bot_reply_preview}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="text-right">
+                      <span className="block font-mono text-xs font-bold text-slate-700">{confPct}% tin cậy</span>
+                      <span className="text-[10px] text-slate-400">{c.message_count} tin nhắn</span>
+                    </div>
+
+                    <button
+                      onClick={() => handleOpenConversation(c)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-xs cursor-pointer ${
+                        isEscalated
+                          ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                          : 'bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200'
+                      }`}
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>{isEscalated ? 'Xử Lý Ngay' : 'Xem Chat'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400 font-mono">
+        <span className="flex items-center gap-1.5">
+          <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+          <span>Tự động cập nhật yêu cầu mới</span>
+        </span>
+        <span>{conversations.length} phiên hội thoại</span>
+      </div>
+
+      {/* Modal Xử lý Yêu cầu & Tra cứu Đơn hàng Khách hàng */}
+      {selectedConv && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full flex flex-col max-h-[88vh] overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <h3 className="font-extrabold text-slate-900 text-sm truncate">
+                    {selectedConv.customer_name} ({selectedConv.customer_email})
+                  </h3>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      (STATUS_BADGE[selectedConv.status] || STATUS_BADGE.bot_handling).cls
+                    }`}
+                  >
+                    {(STATUS_BADGE[selectedConv.status] || STATUS_BADGE.bot_handling).label}
+                  </span>
+                </div>
+                {selectedConv.escalation_reason && (
+                  <p className="text-xs text-rose-700 mt-1 flex items-center gap-1 font-medium">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>Vấn đề khách báo: {selectedConv.escalation_reason}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                {selectedConv.status !== 'in_progress' && selectedConv.status !== 'resolved' && (
+                  <button
+                    onClick={() => handleTakeover(selectedConv)}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Nhận Tiếp Quản
+                  </button>
+                )}
+                {userRole === 'agent' && selectedConv.status !== 'escalated_manager' && selectedConv.status !== 'resolved' && (
+                  <button
+                    onClick={handleEscalateToManager}
+                    className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span>Chuyển Quản lý</span>
+                  </button>
+                )}
+                {selectedConv.status !== 'resolved' && (
+                  <button
+                    onClick={handleResolve}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Hoàn tất</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setSelectedConv(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body: Left Chat History + Right Customer Orders Lookup */}
+            <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+              {/* Left: Messages + Reply */}
+              <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-100 overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-50/50">
+                  {messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${
+                        m.sender === 'system'
+                          ? 'items-center'
+                          : m.sender === 'user'
+                          ? 'items-start'
+                          : 'items-end'
+                      }`}
+                    >
+                      {m.sender === 'system' ? (
+                        <span className="text-[11px] px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-center">
+                          {m.content}
+                        </span>
+                      ) : (
+                        <div
+                          className={`max-w-[85%] p-3 rounded-2xl text-xs leading-relaxed ${
+                            m.sender === 'user'
+                              ? 'bg-white border border-slate-200 text-slate-900'
+                              : m.sender === 'agent' || m.sender === 'manager'
+                              ? 'bg-emerald-600 text-white'
+                              : m.is_unclear_flagged
+                              ? 'bg-rose-50 border-2 border-rose-300 text-slate-800'
+                              : 'bg-indigo-600 text-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1 text-[10px] opacity-80 font-bold">
+                            <span>
+                              {m.sender === 'user'
+                                ? selectedConv.customer_name
+                                : m.sender_name || (m.sender === 'bot' ? 'Nova AI' : 'Hỗ trợ')}
+                            </span>
+                            {m.is_unclear_flagged && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                                Khách báo chưa rõ
+                              </span>
+                            )}
+                          </div>
+                          <p className="whitespace-pre-wrap">{m.content}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Quick Reply Chips + Input */}
+                <div className="p-3 sm:p-4 border-t border-slate-100 bg-white space-y-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Mẫu nhanh:</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReplyText(
+                          'Chào Anh/Chị, em đã kiểm tra và xác nhận hoàn tiền về tài khoản cho đơn hàng này. Tiền sẽ về tài khoản trong 24-48h làm việc ạ!'
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-[10px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Xác nhận hoàn tiền 24-48h
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReplyText(
+                          'Chào Anh/Chị, NovaSport hỗ trợ đổi size tận nhà miễn phí 2 chiều trong 60 ngày. Anh/Chị cho em xin size muốn đổi ạ!'
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-[10px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Hỗ trợ đổi size miễn phí
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleSendReply} className="space-y-2">
+                    <textarea
+                      rows={3}
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          e.preventDefault();
+                          handleSendReply(e);
+                        }
+                      }}
+                      placeholder={`Nhập phản hồi với tư cách ${displayHandlerName}... (Nhấn Enter để xuống dòng)`}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 resize-y"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-400">
+                        Enter để xuống dòng • Ctrl+Enter để gửi nhanh
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={sendingReply || !replyText.trim()}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Gửi trả lời</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+
+              {/* Right: Customer Orders Lookup & Action */}
+              <div className="lg:col-span-5 p-4 bg-white overflow-y-auto space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-indigo-600" />
+                    <span>Đơn Hàng Của Khách ({customerOrders.length})</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400 font-mono">Lịch sử đơn hàng</span>
+                </div>
+
+                {customerOrders.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400 text-center">
+                    Khách hàng này chưa có giao dịch nào gắn với email {selectedConv.customer_email}.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {customerOrders.map((o) => {
+                      const isMentioned =
+                        selectedConv.escalation_reason?.toUpperCase().includes(o.order_code) ||
+                        messages.some((m) => m.content.toUpperCase().includes(o.order_code));
+                      return (
+                        <div
+                          key={o.id}
+                          className={`p-3 rounded-xl border text-xs space-y-2 ${
+                            isMentioned
+                              ? 'bg-amber-50/60 border-amber-300 shadow-2xs'
+                              : 'bg-slate-50/70 border-slate-200/80'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-indigo-700">#{o.order_code}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${
+                                ORDER_STATUS_STYLE[o.status] || 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {o.status}
+                            </span>
+                          </div>
+
+                          <div>
+                            <div className="font-semibold text-slate-900">{o.product_name}</div>
+                            <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                              Size {o.size || '-'} • SL: {o.quantity} • {formatVND(o.total_amount)} ({o.payment_method})
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">
+                            {o.status === 'returned' && (
+                              <button
+                                type="button"
+                                disabled={updatingOrder === o.order_code}
+                                onClick={() => handleUpdateOrderStatus(o.order_code, 'refunded')}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                {updatingOrder === o.order_code ? 'Đang cập nhật...' : 'Xác nhận đã hoàn tiền'}
+                              </button>
+                            )}
+                            <select
+                              value={o.status}
+                              disabled={updatingOrder === o.order_code}
+                              onChange={(e) => handleUpdateOrderStatus(o.order_code, e.target.value)}
+                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700"
+                            >
+                              <option value="pending">pending</option>
+                              <option value="paid">paid</option>
+                              <option value="shipping">shipping</option>
+                              <option value="completed">completed</option>
+                              <option value="returned">returned</option>
+                              <option value="refunded">refunded</option>
+                              <option value="cancelled">cancelled</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => handleInsertOrderToReply(o)}
+                              className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Chèn vào trả lời
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

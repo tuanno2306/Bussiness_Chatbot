@@ -67,7 +67,7 @@ class TransactionCreateRequest(BaseModel):
     quantity: int = Field(default=1, ge=1)
     unit_price: float = Field(..., gt=0)
     payment_method: Literal["COD", "Chuyển khoản", "VNPay", "MoMo"] = "VNPay"
-    status: Literal["pending", "paid", "shipping", "completed", "returned", "cancelled"] = "completed"
+    status: Literal["pending", "paid", "shipping", "completed", "returned", "refunded", "cancelled"] = "completed"
 
 
 class TransactionResponse(BaseModel):
@@ -86,6 +86,59 @@ class TransactionResponse(BaseModel):
     status: str
     handled_by_id: Optional[uuid.UUID] = None
     created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ConversationCreateRequest(BaseModel):
+    customer_email: str = Field(..., min_length=2, max_length=255)
+    customer_name: Optional[str] = Field(default="Khách hàng", max_length=100)
+    title: Optional[str] = Field(default="Cuộc trò chuyện mới", max_length=255)
+
+
+class EscalateConversationRequest(BaseModel):
+    customer_email: str = Field(..., min_length=2, max_length=255)
+    target: Literal["staff"] = Field(default="staff", description="Khách hàng chỉ được gửi yêu cầu lên Nhân viên Tư vấn (staff)")
+    reason: Optional[str] = Field(default="", max_length=1000)
+    message_id: Optional[uuid.UUID] = Field(default=None, description="ID tin nhắn AI bị đánh dấu chưa rõ")
+
+
+class AgentReplyRequest(BaseModel):
+    sender_role: Literal["agent", "manager"] = Field(default="agent")
+    sender_name: Optional[str] = Field(default="Chuyên viên CSKH", max_length=100)
+    content: str = Field(..., min_length=1, max_length=5000)
+
+
+class ChatMessageResponse(BaseModel):
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    sender: str
+    sender_name: Optional[str] = None
+    content: str
+    confidence: Optional[float] = None
+    is_unclear_flagged: bool = False
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ConversationResponse(BaseModel):
+    id: uuid.UUID
+    customer_email: str
+    customer_name: str
+    title: str
+    status: str
+    escalation_target: Optional[str] = None
+    escalation_reason: Optional[str] = None
+    assigned_handler_name: Optional[str] = None
+    last_confidence: float
+    last_message: Optional[str] = None
+    bot_reply_preview: Optional[str] = None
+    message_count: int = 0
+    created_at: datetime
+    updated_at: datetime
 
     class Config:
         from_attributes = True

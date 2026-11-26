@@ -1,10 +1,13 @@
 import json
 import logging
 from typing import List, Dict, Any, Optional
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from backend.app.core.database import SessionLocal, get_db
+from backend.app.services.conversation_service import append_message, get_or_create_conversation
 from backend.app.services.rag_service import RAGService
 
 logger = logging.getLogger("uvicorn.error")
@@ -17,36 +20,85 @@ class ChatStreamRequest(BaseModel):
     message: str = Field(..., min_length=1, description="Nội dung tin nhắn khách hàng")
     history: Optional[List[Dict[str, Any]]] = Field(default=[], description="Lịch sử tin nhắn trước đó")
     customer_email: Optional[str] = Field(default=None, description="Email khách hàng đang đăng nhập (chỉ dùng tra cứu đơn hàng)")
+    customer_name: Optional[str] = Field(default=None, description="Tên hiển thị của khách hàng")
+    conversation_id: Optional[str] = Field(default=None, description="ID phiên hội thoại để lưu lịch sử chat")
 
 @router.post(
     "/stream",
-    summary="Chatbot Streaming SSE (Server-Sent Events) với Mistral Large 4 và Milvus",
+    summary="Chatbot Streaming SSE (Server-Sent Events) với Nemotron & Milvus + Lưu lịch sử chat",
     status_code=status.HTTP_200_OK
 )
-async def chat_stream(request: ChatStreamRequest):
+async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db)):
     """
     Endpoint phản hồi hội thoại thời gian thực bằng kỹ thuật SSE:
+    - Lưu phiên chat và tin nhắn vào PostgreSQL
     - Tìm kiếm ngữ cảnh từ kho tri thức Milvus Docker
-    - Sinh câu trả lời qua Mistral Large 4 (NVIDIA NIM)
+    - Sinh câu trả lời qua LLM (NVIDIA NIM)
     - Trả về từng token dưới dạng data: {"type":"token", "content":"..."}\n\n
     """
+    conv = get_or_create_conversation(
+        db=db,
+        customer_email=request.customer_email or "guest@novasport.vn",
+        customer_name=request.customer_name,
+        conversation_id=request.conversation_id,
+        first_message=request.message,
+    )
+    append_message(db, conv, sender="user", content=request.message, sender_name=conv.customer_name)
+
+    # Nếu phiên chat đang được Nhân viên/Quản lý tiếp quản trực tiếp, không để AI trả lời đè
+    if conv.status == "in_progress":
+        async def handoff_generator():
+            handler = conv.assigned_handler_name or "Chuyên viên CSKH"
+            notice = f"Tin nhắn của Quý khách đã được chuyển trực tiếp tới {handler}. Vui lòng đợi phản hồi trong giây lát ạ."
+            sys_msg = append_message(db, conv, sender="system", content=notice, sender_name="Hệ thống CSKH")
+            yield f"data: {json.dumps({'type': 'token', 'content': notice}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'sources': ['HITL'], 'confidence': 1.0, 'conversation_id': str(conv.id), 'message_id': str(sys_msg.id)}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            handoff_generator(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+        )
+
     async def event_generator():
+        bot_reply_parts: List[str] = []
+        done_data: Dict[str, Any] = {"type": "done", "sources": ["NovaSport CSKH"], "confidence": 0.0}
         try:
             async for chunk in rag_service.stream_chat(
                 request.message,
                 request.history,
                 customer_email=request.customer_email,
             ):
-                yield f"data: {chunk}\n\n"
+                parsed = json.loads(chunk)
+                if parsed.get("type") == "token":
+                    bot_reply_parts.append(parsed.get("content", ""))
+                    yield f"data: {chunk}\n\n"
+                elif parsed.get("type") == "done":
+                    done_data = parsed
         except Exception as e:
             logger.error(f"Lỗi SSE generator: {str(e)}")
-            err_payload = json.dumps({
-                "type": "token",
-                "content": "\nDạ hệ thống đang có chút gián đoạn kết nối, Quý khách vui lòng thử lại sau giây lát ạ!"
-            }, ensure_ascii=False)
-            yield f"data: {err_payload}\n\n"
-            done_payload = json.dumps({"type": "done", "sources": ["Hệ thống"], "confidence": 0.0})
-            yield f"data: {done_payload}\n\n"
+            fallback = "\nDạ hệ thống đang có chút gián đoạn kết nối, Quý khách vui lòng thử lại sau giây lát ạ!"
+            bot_reply_parts.append(fallback)
+            yield f"data: {json.dumps({'type': 'token', 'content': fallback}, ensure_ascii=False)}\n\n"
+
+        full_bot_text = "".join(bot_reply_parts).strip() or "Dạ em đã ghi nhận câu hỏi của Quý khách ạ."
+        save_db = SessionLocal()
+        try:
+            conv_in_db = save_db.query(type(conv)).filter_by(id=conv.id).first()
+            if conv_in_db:
+                bot_msg = append_message(
+                    save_db,
+                    conv_in_db,
+                    sender="bot",
+                    sender_name="Nova AI Assistant",
+                    content=full_bot_text,
+                    confidence=float(done_data.get("confidence", 0.0) or 0.0),
+                )
+                done_data["conversation_id"] = str(conv.id)
+                done_data["message_id"] = str(bot_msg.id)
+        finally:
+            save_db.close()
+        yield f"data: {json.dumps(done_data, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),

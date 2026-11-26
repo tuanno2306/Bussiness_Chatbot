@@ -10,11 +10,13 @@ import {
   LogOut,
   ThumbsUp,
   ThumbsDown,
-  Paperclip,
-  Clock,
-  CheckCircle2,
   PhoneCall,
-  Search
+  History,
+  Plus,
+  AlertTriangle,
+  ShieldAlert,
+  X,
+  MessageSquare,
 } from 'lucide-react';
 
 interface CustomerPortalPageProps {
@@ -25,10 +27,13 @@ interface CustomerPortalPageProps {
 
 interface Message {
   id: string;
-  sender: 'bot' | 'user';
+  dbId?: string;
+  sender: 'bot' | 'user' | 'agent' | 'manager' | 'system';
+  senderName?: string;
   text: string;
   timestamp: string;
   sources?: string[];
+  isUnclearFlagged?: boolean;
   orderInfo?: {
     code: string;
     status: string;
@@ -37,22 +42,54 @@ interface Message {
   };
 }
 
-export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({ 
+interface ConversationSummary {
+  id: string;
+  title: string;
+  status: string;
+  escalation_target?: string | null;
+  updated_at: string;
+  message_count: number;
+}
+
+const API_CHAT_STREAM = 'http://localhost:8080/api/v1/chat/stream';
+const API_CONVERSATIONS = 'http://localhost:8080/api/v1/conversations';
+
+const CONV_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  escalated_manager: { label: 'Đã báo Quản lý', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  escalated_staff: { label: 'Đã gửi Nhân viên', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  in_progress: { label: 'Đang được hỗ trợ', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  resolved: { label: 'Đã giải quyết', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  bot_handling: { label: 'AI hỗ trợ', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+};
+
+export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
   customerName = 'Nguyễn Văn An',
   customerEmail = 'an.nguyen@example.com',
-  onLogout 
+  onLogout,
 }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      sender: 'bot',
-      text: `Dạ xin chào ${customerName}! Em là Nova AI Assistant – Trợ lý ảo CSKH 24/7 của NovaSport. Em có thể giải đáp các chính sách mua hàng, tư vấn chọn size thể thao, quy định đổi trả hoặc tra cứu lộ trình đơn hàng giúp Quý khách ạ. Hôm nay em có thể hỗ trợ gì cho Quý khách ạ?`,
-      timestamp: 'Vừa xong',
-      sources: ['01_gioi_thieu_thuong_hieu.md']
-    }
-  ]);
+  const createWelcomeMsg = (): Message => ({
+    id: 'welcome',
+    sender: 'bot',
+    senderName: 'Nova AI Assistant',
+    text: `Dạ xin chào ${customerName}! Em là Nova AI Assistant – Trợ lý ảo CSKH 24/7 của NovaSport. Em có thể giải đáp các chính sách mua hàng, tư vấn chọn size thể thao, quy định đổi trả hoặc tra cứu đơn hàng của Quý khách ạ. Hôm nay em có thể hỗ trợ gì cho Quý khách ạ?`,
+    timestamp: 'Vừa xong',
+  });
+
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [activeConvStatus, setActiveConvStatus] = useState<string>('bot_handling');
+  const [showMobileHistory, setShowMobileHistory] = useState(false);
+
+  const [messages, setMessages] = useState<Message[]>([createWelcomeMsg()]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+
+  // Escalation Modal state
+  const [escalateModalOpen, setEscalateModalOpen] = useState(false);
+  const [escalateTargetMsgId, setEscalateTargetMsgId] = useState<string | undefined>(undefined);
+  const [escalateReason, setEscalateReason] = useState('');
+  const [escalating, setEscalating] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -63,6 +100,77 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     scrollToBottom();
   }, [messages, isTyping]);
 
+  const fetchConversations = async () => {
+    if (!customerEmail) return;
+    try {
+      const res = await fetch(`${API_CONVERSATIONS}?customer_email=${encodeURIComponent(customerEmail)}`);
+      if (res.ok) {
+        const data: ConversationSummary[] = await res.json();
+        setConversations(data);
+        if (activeConvId) {
+          const found = data.find((c) => c.id === activeConvId);
+          if (found) setActiveConvStatus(found.status);
+        }
+      }
+    } catch (err) {
+      console.warn('Không thể tải lịch sử trò chuyện:', err);
+    }
+  };
+
+  const loadConversationMessages = async (convId: string, status?: string) => {
+    if (!customerEmail) return;
+    setActiveConvId(convId);
+    if (status) setActiveConvStatus(status);
+    setShowMobileHistory(false);
+    try {
+      const res = await fetch(
+        `${API_CONVERSATIONS}/${convId}/messages?customer_email=${encodeURIComponent(customerEmail)}`
+      );
+      if (res.ok) {
+        const rows = await res.json();
+        if (rows.length === 0) {
+          setMessages([createWelcomeMsg()]);
+          return;
+        }
+        setMessages(
+          rows.map((r: any) => ({
+            id: r.id,
+            dbId: r.id,
+            sender: r.sender,
+            senderName: r.sender_name,
+            text: r.content,
+            isUnclearFlagged: r.is_unclear_flagged,
+            timestamp: new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          }))
+        );
+      }
+    } catch (err) {
+      console.warn('Không thể tải tin nhắn của phiên:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchConversations();
+  }, [customerEmail]);
+
+  // Tự động đồng bộ tin nhắn mới khi đang chờ hoặc đang có Nhân viên/Quản lý hỗ trợ
+  useEffect(() => {
+    if (!activeConvId) return;
+    if (!['escalated_staff', 'escalated_manager', 'in_progress'].includes(activeConvStatus)) return;
+    const timer = setInterval(() => {
+      loadConversationMessages(activeConvId);
+      fetchConversations();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [activeConvId, activeConvStatus]);
+
+  const handleNewConversation = () => {
+    setActiveConvId(null);
+    setActiveConvStatus('bot_handling');
+    setMessages([createWelcomeMsg()]);
+    setShowMobileHistory(false);
+  };
+
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputText).trim();
     if (!text) return;
@@ -70,12 +178,12 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     const userMsg: Message = {
       id: Date.now().toString(),
       sender: 'user',
-      text: text,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      text,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
     const currentHistory = [...messages, userMsg];
-    setMessages(prev => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInputText('');
     setIsTyping(true);
 
@@ -83,22 +191,25 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     const initialBotMsg: Message = {
       id: botMsgId,
       sender: 'bot',
+      senderName: 'Nova AI Assistant',
       text: '',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      sources: []
+      sources: [],
     };
 
-    setMessages(prev => [...prev, initialBotMsg]);
+    setMessages((prev) => [...prev, initialBotMsg]);
 
     try {
-      const response = await fetch('http://localhost:8080/api/v1/chat/stream', {
+      const response = await fetch(API_CHAT_STREAM, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
-          history: currentHistory.slice(-6).map(m => ({ sender: m.sender, text: m.text })),
-          customer_email: customerEmail || undefined
-        })
+          history: currentHistory.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
+          customer_email: customerEmail || undefined,
+          customer_name: customerName || undefined,
+          conversation_id: activeConvId || undefined,
+        }),
       });
 
       if (!response.ok || !response.body) {
@@ -108,7 +219,6 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let accumulatedText = '';
-      let detectedSources: string[] = [];
       let receivedFirstToken = false;
 
       while (true) {
@@ -133,18 +243,16 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
                 setIsTyping(false);
               }
               accumulatedText += parsed.content;
-              setMessages(prev =>
-                prev.map(m =>
-                  m.id === botMsgId ? { ...m, text: accumulatedText } : m
-                )
+              setMessages((prev) =>
+                prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulatedText } : m))
               );
             } else if (parsed.type === 'done') {
-              if (parsed.sources && parsed.sources.length > 0) {
-                detectedSources = parsed.sources;
-                setMessages(prev =>
-                  prev.map(m =>
-                    m.id === botMsgId ? { ...m, sources: detectedSources } : m
-                  )
+              if (parsed.conversation_id) {
+                setActiveConvId(parsed.conversation_id);
+              }
+              if (parsed.message_id) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === botMsgId ? { ...m, dbId: parsed.message_id } : m))
                 );
               }
             }
@@ -155,34 +263,16 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
       }
 
       setIsTyping(false);
-      // Xử lý widget phụ nếu câu hỏi liên quan đến mã vận đơn cụ thể
-      if (text.includes('8821')) {
-        setMessages(prev =>
-          prev.map(m =>
-            m.id === botMsgId
-              ? {
-                  ...m,
-                  orderInfo: {
-                    code: 'DH-8821',
-                    status: 'Đang giao hàng',
-                    carrier: 'Giao Hàng Nhanh (GHN)',
-                    estDelivery: 'Dự kiến: Hôm nay (Theo hẹn)'
-                  }
-                }
-              : m
-          )
-        );
-      }
+      await fetchConversations();
     } catch (err) {
-      console.warn('Lỗi kết nối SSE backend, sử dụng phản hồi dự phòng:', err);
+      console.warn('Lỗi kết nối SSE backend:', err);
       setIsTyping(false);
-      setMessages(prev =>
-        prev.map(m =>
+      setMessages((prev) =>
+        prev.map((m) =>
           m.id === botMsgId
             ? {
                 ...m,
-                text: 'Dạ theo chính sách của NovaSport, Quý khách được hỗ trợ đổi size miễn phí 2 chiều tận nhà trong vòng 60 ngày hoặc hoàn tiền trong 30 ngày nếu chưa ưng ý ạ. (Hotline hỗ trợ: 1900 8866)',
-                sources: ['02_chinh_sach_doi_tra_hoan_tien.md']
+                text: 'Dạ hệ thống đang tạm gián đoạn kết nối, Quý khách vui lòng thử lại hoặc liên hệ Hotline 1900 8866 ạ.',
               }
             : m
         )
@@ -190,20 +280,89 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     }
   };
 
+  const openEscalateModal = (msgDbId?: string) => {
+    setEscalateTargetMsgId(msgDbId);
+    setEscalateReason('');
+    setEscalateModalOpen(true);
+  };
+
+  const handleSubmitEscalation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customerEmail) return;
+    setEscalating(true);
+    try {
+      let targetConvId = activeConvId;
+      if (!targetConvId) {
+        const createRes = await fetch(API_CONVERSATIONS, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_email: customerEmail,
+            customer_name: customerName,
+            title: escalateReason.trim() || 'Yêu cầu hỗ trợ trực tiếp',
+          }),
+        });
+        if (createRes.ok) {
+          const created = await createRes.json();
+          targetConvId = created.id;
+          setActiveConvId(created.id);
+        }
+      }
+
+      if (!targetConvId) throw new Error('Không thể khởi tạo phiên hỗ trợ');
+
+      const res = await fetch(`${API_CONVERSATIONS}/${targetConvId}/escalate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_email: customerEmail,
+          target: 'staff',
+          reason: escalateReason.trim() || 'Câu trả lời của AI chưa rõ ràng, khách hàng cần nhân viên hỗ trợ trực tiếp.',
+          message_id: escalateTargetMsgId || null,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setActiveConvStatus(data.conversation.status);
+        setEscalateModalOpen(false);
+        await loadConversationMessages(targetConvId, data.conversation.status);
+        await fetchConversations();
+      }
+    } catch (err) {
+      console.error('Lỗi gửi yêu cầu hỗ trợ:', err);
+    } finally {
+      setEscalating(false);
+    }
+  };
+
   const quickQuestions = [
     { icon: RotateCcw, label: 'Chính sách đổi trả 60 ngày của NovaSport' },
-    { icon: Package, label: 'Tra cứu tình trạng đơn hàng #DH-8821' },
+    { icon: Package, label: 'Kiểm tra tình trạng các đơn hàng của tôi' },
     { icon: CreditCard, label: 'Đơn bao nhiêu thì được miễn phí ship?' },
-    { icon: PhoneCall, label: 'Tôi muốn gặp nhân viên tư vấn trực tiếp' }
+    { icon: PhoneCall, label: 'Tôi muốn gặp nhân viên tư vấn trực tiếp' },
   ];
+
+  const activeBadge = CONV_STATUS_BADGE[activeConvStatus] || CONV_STATUS_BADGE.bot_handling;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
-      
       {/* Top Header */}
       <header className="h-16 bg-white border-b border-slate-200/90 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 ${isTyping ? 'ring-2 ring-indigo-300' : ''}`}>
+          <button
+            onClick={() => setShowMobileHistory((v) => !v)}
+            className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            title="Lịch sử trò chuyện"
+          >
+            <History className="w-4 h-4" />
+          </button>
+
+          <div
+            className={`w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 ${
+              isTyping ? 'ring-2 ring-indigo-300' : ''
+            }`}
+          >
             <Bot className={`w-5 h-5 ${isTyping ? 'animate-spin' : ''}`} />
           </div>
           <div>
@@ -213,7 +372,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
                 NovaSport 24/7
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 hidden sm:block">Trợ Lý CSKH & Tư Vấn Thời Trang Thể Thao</p>
+            <p className="text-[11px] text-slate-500 hidden sm:block">Trợ Lý CSKH &amp; Tư Vấn Thời Trang Thể Thao</p>
           </div>
         </div>
 
@@ -239,151 +398,335 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex flex-col justify-between">
-        
-        {/* Quick Suggestion Pills */}
-        <div className="mb-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Câu hỏi thường gặp:</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {quickQuestions.map((q, idx) => {
-              const Icon = q.icon;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => handleSend(q.label)}
-                  className="p-2.5 rounded-xl bg-white hover:bg-indigo-50/60 border border-slate-200/90 hover:border-indigo-300 text-left text-xs font-medium text-slate-700 flex items-center gap-2.5 transition shadow-2xs cursor-pointer group"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <Icon className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="truncate">{q.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Messages Stream Container */}
-        <div className="flex-1 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-sm overflow-y-auto min-h-[380px] max-h-[520px] space-y-4">
-          {messages
-            .filter(m => m.sender === 'user' || m.text || m.orderInfo)
-            .map((m) => (
-            <div
-              key={m.id}
-              className={`flex gap-3 ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              {m.sender === 'bot' && (
-                <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                  <Bot className="w-4 h-4" />
-                </div>
-              )}
-
-              <div className="space-y-1.5 max-w-[85%] sm:max-w-[75%]">
-                <div
-                  className={`p-3.5 sm:p-4 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-xs ${
-                    m.sender === 'user'
-                      ? 'bg-indigo-600 text-white rounded-tr-none'
-                      : 'bg-slate-50 border border-slate-200/80 text-slate-800 rounded-tl-none'
-                  }`}
-                >
-                  <p className="whitespace-pre-wrap">{m.text}</p>
-
-                  {/* Order tracking widget if available */}
-                  {m.orderInfo && (
-                    <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 text-slate-800 space-y-1.5 text-xs shadow-2xs">
-                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                        <span className="font-bold text-indigo-700">Mã đơn: #{m.orderInfo.code}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                          {m.orderInfo.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                        <span>Đơn vị giao hàng:</span>
-                        <span className="font-semibold text-slate-900">{m.orderInfo.carrier}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                        <span>Thời gian:</span>
-                        <span className="font-semibold text-slate-900">{m.orderInfo.estDelivery}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Timestamp for bot messages (without internal file citations) */}
-                  {m.sender === 'bot' && m.text && (
-                    <div className="mt-1.5 text-[10px] text-slate-400 text-right font-mono">
-                      {m.timestamp}
-                    </div>
-                  )}
-                </div>
-
-                {/* Feedback rating for bot message */}
-                {m.sender === 'bot' && (
-                  <div className="flex items-center gap-2 pl-1 text-[11px] text-slate-400">
-                    <span>Câu trả lời hữu ích?</span>
-                    <button 
-                      onClick={() => alert('Cảm ơn Quý khách đã đánh giá tích cực!')}
-                      className="hover:text-emerald-600 p-1 rounded transition cursor-pointer"
-                    >
-                      <ThumbsUp className="w-3 h-3" />
-                    </button>
-                    <button 
-                      onClick={() => alert('Dạ xin lỗi Quý khách. Em đã ghi nhận để cải thiện ạ!')}
-                      className="hover:text-rose-600 p-1 rounded transition cursor-pointer"
-                    >
-                      <ThumbsDown className="w-3 h-3" />
-                    </button>
-                  </div>
-                )}
-              </div>
+      {/* Main Content Area with Chat History Sidebar */}
+      <div className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 flex gap-5">
+        {/* Left Sidebar: Chat History */}
+        <aside
+          className={`${
+            showMobileHistory ? 'fixed inset-y-16 left-0 z-40 w-72 p-4 bg-white shadow-2xl border-r border-slate-200' : 'hidden'
+          } lg:flex lg:w-72 lg:shrink-0 flex-col bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs h-[calc(100vh-8rem)] sticky top-20`}
+        >
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <History className="w-4 h-4 text-indigo-600" />
+              <span>Lịch Sử Trò Chuyện</span>
             </div>
-          ))}
-
-          {/* Spinning Company Logo Reasoning Indicator */}
-          {isTyping && (
-            <div className="flex gap-3 items-center">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25">
-                <Bot className="w-4 h-4 animate-spin" />
-              </div>
-              <div className="bg-slate-50 border border-slate-200/80 px-4 py-2.5 rounded-2xl rounded-tl-none flex items-center gap-2.5">
-                <div className="w-5 h-5 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin shrink-0" />
-                <span className="text-[11px] text-slate-600 font-medium">Nova AI đang suy luận câu hỏi của Quý khách...</span>
-              </div>
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Bottom Input Box */}
-        <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className="mt-4">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-2 sm:p-2.5 shadow-sm flex items-center gap-2 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
-            <input
-              type="text"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Nhập câu hỏi của bạn (ví dụ: đổi trả hàng, mã đơn #DH-8821...)"
-              className="flex-1 px-3 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
-            />
             <button
-              type="submit"
-              disabled={!inputText.trim()}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+              onClick={handleNewConversation}
+              className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
             >
-              <span>Gửi</span>
-              <Send className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" />
+              <span>Mới</span>
             </button>
           </div>
-          <p className="text-[11px] text-center text-slate-400 mt-2">
-            Hệ thống hỗ trợ tự động 24/7 • Hotline tiếp nhận khẩn cấp: <span className="font-bold text-slate-600">1900 8866</span> (NovaSport)
-          </p>
-        </form>
 
-      </main>
+          <div className="flex-1 overflow-y-auto mt-3 space-y-2 pr-1">
+            {conversations.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-400">
+                Chưa có cuộc trò chuyện nào được lưu. Hãy gửi câu hỏi đầu tiên của bạn!
+              </div>
+            ) : (
+              conversations.map((conv) => {
+                const isActive = activeConvId === conv.id;
+                const badge = CONV_STATUS_BADGE[conv.status] || CONV_STATUS_BADGE.bot_handling;
+                return (
+                  <button
+                    key={conv.id}
+                    onClick={() => loadConversationMessages(conv.id, conv.status)}
+                    className={`w-full text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                      isActive
+                        ? 'bg-indigo-50/80 border-indigo-300 shadow-2xs'
+                        : 'bg-slate-50/60 hover:bg-slate-100/70 border-slate-200/70'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <MessageSquare
+                        className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`}
+                      />
+                      <span className="text-xs font-semibold text-slate-800 line-clamp-2">{conv.title}</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-1">
+                      <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {new Date(conv.updated_at).toLocaleDateString('vi-VN')}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
 
+        {/* Right Main Chat Column */}
+        <main className="flex-1 min-w-0 flex flex-col justify-between">
+          {/* Top Bar: Quick Questions + Status + Direct Escalate */}
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Câu hỏi thường gặp:</span>
+                {activeConvId && (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${activeBadge.cls}`}>
+                    {activeBadge.label}
+                  </span>
+                )}
+              </div>
+
+              <button
+                onClick={() => openEscalateModal()}
+                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Gặp Nhân viên Tư vấn</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {quickQuestions.map((q, idx) => {
+                const Icon = q.icon;
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => handleSend(q.label)}
+                    className="p-2.5 rounded-xl bg-white hover:bg-indigo-50/60 border border-slate-200/90 hover:border-indigo-300 text-left text-xs font-medium text-slate-700 flex items-center gap-2.5 transition shadow-2xs cursor-pointer group"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                      <Icon className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="truncate">{q.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Chat Message Container */}
+          <div className="flex-1 bg-white border border-slate-200/90 rounded-3xl p-4 sm:p-6 shadow-sm overflow-y-auto space-y-5 min-h-[380px] max-h-[calc(100vh-20rem)]">
+            {messages
+              .filter((m) => m.sender === 'user' || m.text || m.orderInfo)
+              .map((m) => {
+                if (m.sender === 'system') {
+                  return (
+                    <div key={m.id} className="flex justify-center">
+                      <div className="px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium text-center">
+                        {m.text}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const isHumanSupport = m.sender === 'agent' || m.sender === 'manager';
+                const isUser = m.sender === 'user';
+
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs ${
+                        isUser
+                          ? 'bg-indigo-600 text-white'
+                          : m.sender === 'manager'
+                          ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                          : m.sender === 'agent'
+                          ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                          : 'bg-indigo-100 text-indigo-600'
+                      }`}
+                    >
+                      {isUser ? (
+                        customerName.slice(0, 2).toUpperCase()
+                      ) : isHumanSupport ? (
+                        <UserCheck className="w-4 h-4" />
+                      ) : (
+                        <Bot className="w-4 h-4" />
+                      )}
+                    </div>
+
+                    <div className={`space-y-1.5 max-w-[85%] sm:max-w-[75%] ${isUser ? 'items-end' : 'items-start'}`}>
+                      <div
+                        className={`p-3.5 sm:p-4 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-xs ${
+                          isUser
+                            ? 'bg-indigo-600 text-white rounded-tr-none'
+                            : m.sender === 'manager'
+                            ? 'bg-rose-50/80 border border-rose-200 text-slate-800 rounded-tl-none'
+                            : isHumanSupport
+                            ? 'bg-emerald-50/80 border border-emerald-200 text-slate-800 rounded-tl-none'
+                            : 'bg-slate-50 border border-slate-200/80 text-slate-800 rounded-tl-none'
+                        }`}
+                      >
+                        {isHumanSupport && (
+                          <div
+                            className={`text-[11px] font-bold tracking-tight mb-1 ${
+                              m.sender === 'manager' ? 'text-rose-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {m.senderName ||
+                              (m.sender === 'manager' ? 'QL - Quản lý' : 'CSKH - Nhân viên Tư vấn')}
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap">{m.text}</p>
+
+                        {!isUser && m.text && (
+                          <div className="mt-1.5 text-[10px] text-slate-400 text-right font-mono">
+                            {m.timestamp}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Feedback & Escalate Action Row under Bot messages */}
+                      {m.sender === 'bot' && m.text && (
+                        <div className="flex items-center gap-2 flex-wrap pl-1 text-[11px] text-slate-400">
+                          <span>Câu trả lời hữu ích?</span>
+                          <button
+                            onClick={() => alert('Cảm ơn Quý khách đã đánh giá tích cực!')}
+                            className="hover:text-emerald-600 p-1 rounded transition cursor-pointer"
+                          >
+                            <ThumbsUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => openEscalateModal(m.dbId)}
+                            className="hover:text-rose-600 p-1 rounded transition cursor-pointer"
+                            title="Báo chưa hài lòng"
+                          >
+                            <ThumbsDown className="w-3 h-3" />
+                          </button>
+                          <span className="text-slate-300">•</span>
+                          <button
+                            onClick={() => openEscalateModal(m.dbId)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                              m.isUnclearFlagged
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-800 border-slate-200 hover:border-amber-300'
+                            }`}
+                          >
+                            <AlertTriangle className="w-3 h-3 text-amber-500" />
+                            <span>
+                              {m.isUnclearFlagged ? 'Đã chuyển Nhân viên hỗ trợ' : 'Chưa rõ? Gửi lên Nhân viên hỗ trợ'}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+            {/* Spinning Company Logo Reasoning Indicator */}
+            {isTyping && (
+              <div className="flex gap-3 items-center">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25">
+                  <Bot className="w-4 h-4 animate-spin" />
+                </div>
+                <div className="bg-slate-50 border border-slate-200/80 px-4 py-2.5 rounded-2xl rounded-tl-none flex items-center gap-2.5">
+                  <div className="w-5 h-5 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin shrink-0" />
+                  <span className="text-[11px] text-slate-600 font-medium">Nova AI đang suy luận câu hỏi của Quý khách...</span>
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Bottom Input Box */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSend();
+            }}
+            className="mt-4"
+          >
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-2 sm:p-2.5 shadow-sm flex items-center gap-2 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
+              <input
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder="Nhập câu hỏi của bạn (ví dụ: đổi trả hàng, kiểm tra đơn #DH-...)..."
+                className="flex-1 px-3 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+              />
+              <button
+                type="submit"
+                disabled={!inputText.trim()}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+              >
+                <span>Gửi</span>
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="text-[11px] text-center text-slate-400 mt-2">
+              Hệ thống hỗ trợ tự động 24/7 • Hotline tiếp nhận khẩn cấp:{' '}
+              <span className="font-bold text-slate-600">1900 8866</span> (NovaSport)
+            </p>
+          </form>
+        </main>
+      </div>
+
+      {/* Escalate to Staff / Manager Modal */}
+      {escalateModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Gửi Yêu Cầu Hỗ Trợ Tới Nhân Viên</h3>
+                  <p className="text-[11px] text-slate-500">Chuyển trực tiếp vấn đề của Quý khách cho chuyên viên CSKH</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setEscalateModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitEscalation} className="mt-4 space-y-4">
+              <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900">
+                <div className="font-bold">Bộ phận tiếp nhận: Đội ngũ Nhân viên Tư vấn CSKH</div>
+                <div className="text-[11px] text-amber-700 mt-0.5">
+                  Nhân viên sẽ kiểm tra đơn hàng và phản hồi trực tiếp cho Quý khách ngay trong khung chat này.
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Mô tả vấn đề Quý khách đang gặp (tùy chọn)
+                </label>
+                <textarea
+                  value={escalateReason}
+                  onChange={(e) => setEscalateReason(e.target.value)}
+                  rows={3}
+                  placeholder="Ví dụ: AI trả lời chưa rõ về điều kiện hoàn tiền cho đơn hàng của tôi..."
+                  className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEscalateModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={escalating}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  {escalating ? 'Đang gửi...' : 'Gửi Yêu Cầu Ngay'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
