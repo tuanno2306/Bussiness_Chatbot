@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Banknote,
   Check,
   Pencil,
   RefreshCw,
+  Search,
   ShoppingBag,
-  Sparkles,
   Wallet,
+  X,
 } from 'lucide-react';
 
 interface PersonSalary {
@@ -63,9 +64,35 @@ export const FinanceTransactionsSection: React.FC = () => {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [salaryInput, setSalaryInput] = useState<string>('');
-  const [seeding, setSeeding] = useState(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchingTx, setSearchingTx] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const didMountRef = useRef(false);
+
+  const buildTransactionsUrl = (q: string, status: string) => {
+    const params = new URLSearchParams({ limit: '50' });
+    if (q.trim()) params.set('q', q.trim());
+    if (status && status !== 'all') params.set('status', status);
+    return `${API_ADMIN}/transactions?${params.toString()}`;
+  };
+
+  const fetchTransactions = useCallback(async (q: string, status: string) => {
+    setSearchingTx(true);
+    try {
+      const txRes = await fetch(buildTransactionsUrl(q, status));
+      if (txRes.ok) {
+        const txData = await txRes.json();
+        setTransactions(txData.transactions || []);
+        setSummary(txData.summary || null);
+      }
+    } catch (err) {
+      console.error('Lỗi tìm kiếm giao dịch:', err);
+    } finally {
+      setSearchingTx(false);
+    }
+  }, []);
 
   const fetchAll = async () => {
     setLoading(true);
@@ -73,7 +100,7 @@ export const FinanceTransactionsSection: React.FC = () => {
       const [mgrRes, staffRes, txRes] = await Promise.all([
         fetch(`${API_ADMIN}/managers`),
         fetch(`${API_ADMIN}/staff`),
-        fetch(`${API_ADMIN}/transactions?limit=20`),
+        fetch(buildTransactionsUrl(searchQuery, statusFilter)),
       ]);
       if (mgrRes.ok) setManagers(await mgrRes.json());
       if (staffRes.ok) setStaff(await staffRes.json());
@@ -92,6 +119,17 @@ export const FinanceTransactionsSection: React.FC = () => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetchTransactions(searchQuery, statusFilter);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, statusFilter, fetchTransactions]);
 
   const handleSaveSalary = async (person: PersonSalary, isManager: boolean) => {
     const parsed = Number(salaryInput);
@@ -114,21 +152,9 @@ export const FinanceTransactionsSection: React.FC = () => {
     }
   };
 
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    setNotice(null);
-    try {
-      const res = await fetch(`${API_ADMIN}/transactions/seed-demo?count=5`, {
-        method: 'POST',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setNotice(data.message);
-        await fetchAll();
-      }
-    } finally {
-      setSeeding(false);
-    }
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
   };
 
   const totalManagerSalary = managers.reduce((acc, m) => acc + Number(m.salary || 0), 0);
@@ -269,14 +295,59 @@ export const FinanceTransactionsSection: React.FC = () => {
             </p>
           </div>
 
-          <button
-            onClick={handleSeedDemo}
-            disabled={seeding}
-            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              fetchTransactions(searchQuery, statusFilter);
+            }}
+            className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${seeding ? 'animate-spin' : ''}`} />
-            <span>{seeding ? 'Đang tạo...' : '+ Tạo 5 Giao Dịch Ảo (Demo)'}</span>
-          </button>
+            <div className="relative flex-1 sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm mã đơn, khách hàng, sản phẩm..."
+                aria-label="Tìm kiếm giao dịch"
+                className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Lọc trạng thái giao dịch"
+              className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-400 cursor-pointer"
+            >
+              <option value="all">Tất cả trạng thái</option>
+              <option value="completed">Completed</option>
+              <option value="paid">Paid</option>
+              <option value="shipping">Shipping</option>
+              <option value="pending">Pending</option>
+              <option value="returned">Returned</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+
+            <button
+              type="submit"
+              disabled={searchingTx}
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            >
+              <Search className={`w-3.5 h-3.5 ${searchingTx ? 'animate-pulse' : ''}`} />
+              <span>{searchingTx ? 'Đang tìm...' : 'Tìm kiếm'}</span>
+            </button>
+          </form>
         </div>
 
         <div className="overflow-x-auto mt-4">
@@ -292,32 +363,53 @@ export const FinanceTransactionsSection: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {transactions.map((t) => (
-                <tr key={t.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-4 font-mono font-bold text-indigo-700">#{t.order_code}</td>
-                  <td className="py-2.5 px-4">
-                    <div className="font-semibold text-slate-900">{t.customer_name}</div>
-                    <div className="text-[10px] font-mono text-slate-400">{t.customer_email || 'Khách vãng lai'}</div>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <div className="font-medium text-slate-800">{t.product_name}</div>
-                    <div className="text-[10px] font-mono text-slate-500">
-                      {t.product_sku} • Size {t.size || '-'} • SL: {t.quantity}
+              {transactions.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 px-4 text-center text-slate-500">
+                    <div>
+                      {searchingTx
+                        ? 'Đang tìm kiếm giao dịch...'
+                        : 'Không tìm thấy giao dịch nào phù hợp.'}
                     </div>
-                  </td>
-                  <td className="py-2.5 px-4 text-slate-600">{t.payment_method}</td>
-                  <td className="py-2.5 px-4 font-mono font-bold text-slate-900">{formatVND(t.total_amount)}</td>
-                  <td className="py-2.5 px-4">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${
-                        STATUS_STYLE[t.status] || STATUS_STYLE.pending
-                      }`}
-                    >
-                      {t.status}
-                    </span>
+                    {(searchQuery || statusFilter !== 'all') && !searchingTx && (
+                      <button
+                        type="button"
+                        onClick={handleClearSearch}
+                        className="mt-2 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                      >
+                        Xóa bộ lọc
+                      </button>
+                    )}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                transactions.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-4 font-mono font-bold text-indigo-700">#{t.order_code}</td>
+                    <td className="py-2.5 px-4">
+                      <div className="font-semibold text-slate-900">{t.customer_name}</div>
+                      <div className="text-[10px] font-mono text-slate-400">{t.customer_email || 'Khách vãng lai'}</div>
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <div className="font-medium text-slate-800">{t.product_name}</div>
+                      <div className="text-[10px] font-mono text-slate-500">
+                        {t.product_sku} • Size {t.size || '-'} • SL: {t.quantity}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-600">{t.payment_method}</td>
+                    <td className="py-2.5 px-4 font-mono font-bold text-slate-900">{formatVND(t.total_amount)}</td>
+                    <td className="py-2.5 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${
+                          STATUS_STYLE[t.status] || STATUS_STYLE.pending
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -132,6 +132,9 @@ class ConversationResponse(BaseModel):
     status: str
     escalation_target: Optional[str] = None
     escalation_reason: Optional[str] = None
+    escalated_by_name: Optional[str] = None
+    target_manager_email: Optional[str] = None
+    target_manager_name: Optional[str] = None
     assigned_handler_name: Optional[str] = None
     last_confidence: float
     last_message: Optional[str] = None

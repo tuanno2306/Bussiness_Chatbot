@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
@@ -86,12 +87,29 @@ def generate_demo_transactions(db: Session, count: int = 10) -> List[Transaction
 @router.get("", summary="Danh sách giao dịch mua bán và thống kê doanh thu")
 def list_transactions(
     status_filter: Optional[str] = Query(None, alias="status"),
+    q: Optional[str] = Query(None, description="Tìm kiếm theo mã đơn, tên/email khách hàng, sản phẩm hoặc thanh toán"),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
     query = db.query(Transaction)
     if status_filter and status_filter != "all":
         query = query.filter(Transaction.status == status_filter)
+    if q and q.strip():
+        clean_q = q.strip()
+        code_q = clean_q.lstrip("#")
+        pattern = f"%{clean_q}%"
+        code_pattern = f"%{code_q}%"
+        query = query.filter(
+            or_(
+                Transaction.order_code.ilike(code_pattern),
+                Transaction.customer_name.ilike(pattern),
+                Transaction.customer_email.ilike(pattern),
+                Transaction.product_name.ilike(pattern),
+                Transaction.product_sku.ilike(pattern),
+                Transaction.payment_method.ilike(pattern),
+                Transaction.status.ilike(pattern),
+            )
+        )
 
     items = query.order_by(Transaction.created_at.desc()).limit(limit).all()
     all_txs = db.query(Transaction).all()

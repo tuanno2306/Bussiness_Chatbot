@@ -45,11 +45,15 @@ async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db))
     )
     append_message(db, conv, sender="user", content=request.message, sender_name=conv.customer_name)
 
-    # Nếu phiên chat đang được Nhân viên/Quản lý tiếp quản trực tiếp, không để AI trả lời đè
-    if conv.status == "in_progress":
+    # Nếu phiên chat đang được Nhân viên/Quản lý tiếp quản hoặc chờ Quản lý xử lý, không để AI trả lời đè
+    if conv.status in ("in_progress", "escalated_manager"):
         async def handoff_generator():
-            handler = conv.assigned_handler_name or "Chuyên viên CSKH"
-            notice = f"Tin nhắn của Quý khách đã được chuyển trực tiếp tới {handler}. Vui lòng đợi phản hồi trong giây lát ạ."
+            if conv.status == "escalated_manager":
+                handler = conv.target_manager_name or "Quản lý CSKH"
+                notice = f"Tin nhắn của Quý khách đã được chuyển tới {handler}. Vui lòng đợi phản hồi trong giây lát ạ."
+            else:
+                handler = conv.assigned_handler_name or "Chuyên viên CSKH"
+                notice = f"Tin nhắn của Quý khách đã được chuyển trực tiếp tới {handler}. Vui lòng đợi phản hồi trong giây lát ạ."
             sys_msg = append_message(db, conv, sender="system", content=notice, sender_name="Hệ thống CSKH")
             yield f"data: {json.dumps({'type': 'token', 'content': notice}, ensure_ascii=False)}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'sources': ['HITL'], 'confidence': 1.0, 'conversation_id': str(conv.id), 'message_id': str(sys_msg.id)}, ensure_ascii=False)}\n\n"

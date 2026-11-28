@@ -99,6 +99,7 @@ const mockConversations: ConversationItem[] = [
 export const DashboardPage: React.FC<DashboardPageProps> = ({ 
   userRole = 'admin',
   userName,
+  userEmail,
   onLogout 
 }) => {
   const [conversations, setConversations] = useState<ConversationItem[]>(mockConversations);
@@ -484,7 +485,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Left: Live Conversation Triage (Real PostgreSQL + HITL) */}
-          <LiveTriagePanel userRole={userRole} currentUserName={userName} />
+          <LiveTriagePanel
+            userRole={userRole}
+            currentUserName={userName}
+            currentUserEmail={userEmail}
+          />
 
           {/* Right: Internal Quick CSKH Lookup Console */}
           <div className="lg:col-span-5 space-y-6">

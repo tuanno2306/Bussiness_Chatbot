@@ -21,12 +21,22 @@ interface ConversationRow {
   status: string;
   escalation_target?: string | null;
   escalation_reason?: string | null;
+  escalated_by_name?: string | null;
+  target_manager_email?: string | null;
+  target_manager_name?: string | null;
   assigned_handler_name?: string | null;
   last_confidence: number;
   last_message?: string | null;
   bot_reply_preview?: string | null;
   message_count: number;
   updated_at: string;
+}
+
+interface ManagerOption {
+  id: string;
+  email: string;
+  full_name?: string | null;
+  is_active: boolean;
 }
 
 interface ChatMsg {
@@ -55,6 +65,7 @@ interface CustomerOrder {
 interface LiveTriagePanelProps {
   userRole: UserRole;
   currentUserName?: string;
+  currentUserEmail?: string;
 }
 
 const formatHandlerName = (role: UserRole, rawName?: string): string => {
@@ -68,13 +79,14 @@ const formatHandlerName = (role: UserRole, rawName?: string): string => {
 };
 
 const API_BASE = 'http://localhost:8080/api/v1/admin/conversations';
+const API_MANAGERS = 'http://localhost:8080/api/v1/admin/managers';
 
 const formatVND = (val: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   escalated_manager: {
-    label: 'Báo Quản lý',
+    label: 'Chuyển Quản lý',
     cls: 'bg-rose-100 text-rose-800 border-rose-300',
   },
   escalated_staff: {
@@ -104,10 +116,14 @@ const ORDER_STATUS_STYLE: Record<string, string> = {
   cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
-export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, currentUserName }) => {
+export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
+  userRole,
+  currentUserName,
+  currentUserEmail,
+}) => {
   const displayHandlerName = formatHandlerName(userRole, currentUserName);
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'needs_attention' | 'escalated_manager'>(
+  const [activeFilter, setActiveFilter] = useState<'all' | 'needs_attention' | 'escalated_manager' | 'resolved'>(
     userRole === 'agent' ? 'needs_attention' : 'all'
   );
   const [loading, setLoading] = useState(false);
@@ -119,10 +135,41 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
   const [sendingReply, setSendingReply] = useState(false);
   const [updatingOrder, setUpdatingOrder] = useState<string | null>(null);
 
+  // Staff -> Manager escalation modal state
+  const [managers, setManagers] = useState<ManagerOption[]>([]);
+  const [escalateModalConv, setEscalateModalConv] = useState<ConversationRow | null>(null);
+  const [selectedManagerEmail, setSelectedManagerEmail] = useState('');
+  const [escalateReasonInput, setEscalateReasonInput] = useState('');
+  const [escalatingToManager, setEscalatingToManager] = useState(false);
+  const [escalateError, setEscalateError] = useState<string | null>(null);
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
+
+  const fetchManagers = async () => {
+    try {
+      const res = await fetch(API_MANAGERS);
+      if (!res.ok) return;
+      const list: ManagerOption[] = await res.json();
+      const activeList = list.filter((m) => m.is_active);
+      setManagers(activeList);
+      if (activeList.length > 0 && !selectedManagerEmail) {
+        setSelectedManagerEmail(activeList[0].email);
+      }
+    } catch (err) {
+      console.error('Lỗi tải danh sách Quản lý:', err);
+    }
+  };
+
   const fetchConversations = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}?filter=${activeFilter}`);
+      const params = new URLSearchParams({
+        filter: activeFilter,
+        role: userRole,
+      });
+      if (userRole === 'admin' && currentUserEmail) {
+        params.set('manager_email', currentUserEmail);
+      }
+      const res = await fetch(`${API_BASE}?${params.toString()}`);
       if (res.ok) {
         setConversations(await res.json());
       }
@@ -150,7 +197,13 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
     fetchConversations();
     const timer = setInterval(fetchConversations, 5000);
     return () => clearInterval(timer);
-  }, [activeFilter]);
+  }, [activeFilter, userRole, currentUserEmail]);
+
+  useEffect(() => {
+    if (userRole === 'agent') {
+      fetchManagers();
+    }
+  }, [userRole]);
 
   useEffect(() => {
     if (!selectedConv) return;
@@ -178,27 +231,54 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
     }
   };
 
-  const handleEscalateToManager = async () => {
-    if (!selectedConv) return;
-    const reason = window.prompt(
-      'Nhập lý do chuyển vượt cấp lên Quản lý (Admin):',
-      selectedConv.escalation_reason || 'Cần Quản lý phê duyệt hoàn tiền / xử lý khiếu nại.'
+  const handleOpenEscalateModal = async (conv: ConversationRow) => {
+    setEscalateError(null);
+    setEscalateReasonInput(
+      conv.escalation_reason || 'Cần Quản lý hỗ trợ xử lý khiếu nại / phê duyệt ngoại lệ.'
     );
-    if (reason === null) return;
+    setEscalateModalConv(conv);
+    if (managers.length === 0) {
+      await fetchManagers();
+    }
+  };
 
-    const res = await fetch(`${API_BASE}/${selectedConv.id}/escalate-manager`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        reason,
-        staff_name: displayHandlerName,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setSelectedConv(data.conversation);
-      await fetchConversationDetails(selectedConv.id);
+  const handleSubmitEscalateToManager = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!escalateModalConv) return;
+    if (!escalateReasonInput.trim()) {
+      setEscalateError('Vui lòng nhập lý do chuyển lên Quản lý.');
+      return;
+    }
+
+    setEscalatingToManager(true);
+    setEscalateError(null);
+    try {
+      const res = await fetch(`${API_BASE}/${escalateModalConv.id}/escalate-manager`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reason: escalateReasonInput.trim(),
+          staff_name: displayHandlerName,
+          staff_email: currentUserEmail || null,
+          manager_email: selectedManagerEmail || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || 'Không thể chuyển yêu cầu lên Quản lý.');
+      }
+
+      if (selectedConv?.id === escalateModalConv.id) {
+        setSelectedConv(data.conversation);
+        await fetchConversationDetails(escalateModalConv.id);
+      }
+      setTransferNotice(data.message || 'Đã chuyển tiếp yêu cầu lên Quản lý!');
+      setEscalateModalConv(null);
       await fetchConversations();
+    } catch (err: any) {
+      setEscalateError(err.message || 'Lỗi kết nối khi chuyển lên Quản lý.');
+    } finally {
+      setEscalatingToManager(false);
     }
   };
 
@@ -273,8 +353,10 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
     }
   };
 
-  const pendingCount = conversations.filter(
-    (c) => c.status === 'escalated_staff' || c.status === 'escalated_manager'
+  const pendingCount = conversations.filter((c) =>
+    userRole === 'admin'
+      ? c.status === 'escalated_manager'
+      : c.status === 'escalated_staff' || c.status === 'escalated_manager'
   ).length;
 
   return (
@@ -283,7 +365,11 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-2 flex-wrap">
-              <span>Hội Thoại Trực Tiếp &amp; Xử Lý Yêu Cầu (HITL)</span>
+              <span>
+                {userRole === 'admin'
+                  ? 'Yêu Cầu Nhân Viên Chuyển Lên Quản Lý'
+                  : 'Hội Thoại Trực Tiếp & Xử Lý Yêu Cầu (HITL)'}
+              </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               {pendingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
@@ -292,49 +378,100 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
               )}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Xem yêu cầu khách gửi, kiểm tra đơn hàng thực tế và phản hồi trực tiếp cho khách hàng.
+              {userRole === 'admin'
+                ? 'Chỉ hiển thị các đoạn chat do nhân viên CSKH chuyển cấp lên cho bạn xử lý.'
+                : 'Xem yêu cầu khách gửi, kiểm tra đơn hàng thực tế và chuyển tiếp ca khó lên Quản lý.'}
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs self-start sm:self-auto">
-            <button
-              onClick={() => setActiveFilter('all')}
-              className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tất cả
-            </button>
-            <button
-              onClick={() => setActiveFilter('needs_attention')}
-              className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
-                activeFilter === 'needs_attention' ? 'bg-amber-100 text-amber-800 font-bold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>Cần hỗ trợ</span>
-            </button>
-            {userRole === 'admin' && (
-              <button
-                onClick={() => setActiveFilter('escalated_manager')}
-                className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
-                  activeFilter === 'escalated_manager' ? 'bg-rose-100 text-rose-800 font-bold' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>Cấp Quản lý</span>
-              </button>
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs self-start sm:self-auto flex-wrap">
+            {userRole === 'admin' ? (
+              <>
+                <button
+                  onClick={() => setActiveFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Tất cả được chuyển
+                </button>
+                <button
+                  onClick={() => setActiveFilter('escalated_manager')}
+                  className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                    activeFilter === 'escalated_manager' ? 'bg-rose-100 text-rose-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Chờ / Đang xử lý</span>
+                </button>
+                <button
+                  onClick={() => setActiveFilter('resolved')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    activeFilter === 'resolved' ? 'bg-emerald-100 text-emerald-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Đã hoàn tất
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setActiveFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Tất cả
+                </button>
+                <button
+                  onClick={() => setActiveFilter('needs_attention')}
+                  className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                    activeFilter === 'needs_attention' ? 'bg-amber-100 text-amber-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Cần hỗ trợ</span>
+                </button>
+                <button
+                  onClick={() => setActiveFilter('escalated_manager')}
+                  className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                    activeFilter === 'escalated_manager' ? 'bg-rose-100 text-rose-800 font-bold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Đã chuyển Quản lý</span>
+                </button>
+              </>
             )}
           </div>
         </div>
 
+        {transferNotice && (
+          <div className="mb-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{transferNotice}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setTransferNotice(null)}
+              className="text-emerald-600 hover:text-emerald-800 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
           {conversations.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-              Không có yêu cầu nào trong bộ lọc này.
+              {userRole === 'admin'
+                ? 'Chưa có đoạn hội thoại nào được nhân viên chuyển lên cho bạn.'
+                : 'Không có yêu cầu nào trong bộ lọc này.'}
             </div>
           ) : (
             conversations.map((c) => {
               const badge = STATUS_BADGE[c.status] || STATUS_BADGE.bot_handling;
               const isEscalated = c.status === 'escalated_staff' || c.status === 'escalated_manager';
+              const canStaffTransfer =
+                userRole === 'agent' && c.status !== 'escalated_manager' && c.status !== 'resolved';
               const confPct = Math.round((c.last_confidence || 0) * 100);
               return (
                 <div
@@ -360,6 +497,11 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
                     <p className="text-xs text-slate-800 font-medium truncate">
                       {c.last_message || c.title}
                     </p>
+                    {(c.escalated_by_name || c.target_manager_name) && (
+                      <p className="text-[11px] text-indigo-700 font-semibold truncate">
+                        Chuyển bởi: {c.escalated_by_name || 'Nhân viên CSKH'} → {c.target_manager_name || 'Quản lý'}
+                      </p>
+                    )}
                     {c.escalation_reason && (isEscalated || c.status === 'in_progress') && (
                       <p className="text-[11px] text-rose-700 font-medium truncate flex items-center gap-1">
                         <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -371,11 +513,22 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <div className="text-right">
                       <span className="block font-mono text-xs font-bold text-slate-700">{confPct}% tin cậy</span>
                       <span className="text-[10px] text-slate-400">{c.message_count} tin nhắn</span>
                     </div>
+
+                    {canStaffTransfer && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEscalateModal(c)}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>Chuyển Quản lý</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => handleOpenConversation(c)}
@@ -424,6 +577,13 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
                     {(STATUS_BADGE[selectedConv.status] || STATUS_BADGE.bot_handling).label}
                   </span>
                 </div>
+                {(selectedConv.escalated_by_name || selectedConv.target_manager_name) && (
+                  <p className="text-xs text-indigo-700 mt-1 font-semibold">
+                    Chuyển tiếp: {selectedConv.escalated_by_name || 'Nhân viên CSKH'} →{' '}
+                    {selectedConv.target_manager_name || 'Quản lý'}
+                    {selectedConv.target_manager_email ? ` (${selectedConv.target_manager_email})` : ''}
+                  </p>
+                )}
                 {selectedConv.escalation_reason && (
                   <p className="text-xs text-rose-700 mt-1 flex items-center gap-1 font-medium">
                     <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
@@ -443,7 +603,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
                 )}
                 {userRole === 'agent' && selectedConv.status !== 'escalated_manager' && selectedConv.status !== 'resolved' && (
                   <button
-                    onClick={handleEscalateToManager}
+                    onClick={() => handleOpenEscalateModal(selectedConv)}
                     className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -665,6 +825,113 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({ userRole, curr
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Chuyển tiếp hội thoại lên cấp Quản lý */}
+      {escalateModalConv && (
+        <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 z-[60]">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <ArrowUpRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Chuyển Yêu Cầu Lên Quản Lý</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Khách hàng: {escalateModalConv.customer_name} ({escalateModalConv.customer_email})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEscalateModalConv(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitEscalateToManager} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Chọn Quản lý tiếp nhận *
+                </label>
+                {managers.length === 0 ? (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                    Không tìm thấy tài khoản Quản lý trực tuyến, hệ thống sẽ chuyển mặc định cho Quản lý chính.
+                  </div>
+                ) : (
+                  <select
+                    value={selectedManagerEmail}
+                    onChange={(e) => setSelectedManagerEmail(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400"
+                  >
+                    {managers.map((m) => (
+                      <option key={m.id} value={m.email}>
+                        {m.full_name || m.email} ({m.email})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Lý do / Ghi chú bàn giao cho Quản lý *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={escalateReasonInput}
+                  onChange={(e) => setEscalateReasonInput(e.target.value)}
+                  placeholder="Ví dụ: Khách yêu cầu hoàn tiền đơn hàng quá hạn, cần Quản lý phê duyệt..."
+                  className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-rose-400"
+                />
+                <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                  {[
+                    'Cần Quản lý phê duyệt hoàn tiền',
+                    'Khách khiếu nại vượt thẩm quyền CSKH',
+                    'Yêu cầu báo giá / chính sách đặc biệt',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEscalateReasonInput(preset)}
+                      className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-[10px] font-semibold text-slate-600 cursor-pointer transition"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {escalateError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                  {escalateError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEscalateModalConv(null)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={escalatingToManager}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>{escalatingToManager ? 'Đang chuyển...' : 'Xác Nhận Chuyển Quản Lý'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

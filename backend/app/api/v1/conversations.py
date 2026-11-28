@@ -8,7 +8,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
-from backend.app.models.db import ChatMessage, Conversation, Transaction, User
+from backend.app.models.db import ChatMessage, Conversation, Manager, Transaction, User
 from backend.app.models.schemas import (
     AgentReplyRequest,
     ChatMessageResponse,
@@ -48,6 +48,8 @@ class OrderStatusUpdateRequest(BaseModel):
 class StaffEscalateManagerRequest(BaseModel):
     reason: Optional[str] = Field(default="Nhân viên chuyển vượt cấp lên Quản lý xử lý.", max_length=1000)
     staff_name: Optional[str] = Field(default="Nhân viên Tư vấn CSKH", max_length=100)
+    staff_email: Optional[str] = Field(default=None, max_length=255)
+    manager_email: Optional[str] = Field(default=None, max_length=255)
 
 
 # =====================================================================
@@ -125,6 +127,10 @@ def escalate_conversation(
 
     conv.escalation_target = "staff"
     conv.escalation_reason = (request.reason or "Khách hàng đánh dấu câu trả lời AI chưa rõ ràng, cần nhân viên hỗ trợ trực tiếp.").strip()
+    conv.escalated_by_name = None
+    conv.target_manager_email = None
+    conv.target_manager_name = None
+    conv.assigned_handler_name = None
     conv.status = "escalated_staff"
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -151,15 +157,46 @@ def escalate_conversation(
 
 @admin_router.get("", response_model=List[ConversationResponse], summary="Danh sách hội thoại cần giám sát / hỗ trợ (HITL)")
 def list_admin_conversations(
-    filter: str = Query("all", description="all | needs_attention | escalated_manager"),
+    filter: str = Query("all", description="all | needs_attention | escalated_manager | resolved"),
+    role: Optional[str] = Query(None, description="Vai trò người xem: admin | agent"),
+    manager_email: Optional[str] = Query(None, description="Email Quản lý đang đăng nhập để chỉ hiện ca được chuyển cho mình"),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
     query = db.query(Conversation)
-    if filter == "needs_attention":
-        query = query.filter(Conversation.status.in_(["escalated_staff", "escalated_manager", "in_progress"]))
-    elif filter == "escalated_manager":
-        query = query.filter(Conversation.status == "escalated_manager")
+
+    if role == "admin":
+        # Giao diện Quản lý chỉ hiển thị các hội thoại đã được nhân viên chuyển lên cho mình
+        query = query.filter(
+            or_(
+                Conversation.escalation_target == "manager",
+                Conversation.status == "escalated_manager",
+            )
+        )
+        if manager_email and manager_email.strip():
+            clean_mgr = manager_email.strip().lower()
+            query = query.filter(
+                or_(
+                    Conversation.target_manager_email == clean_mgr,
+                    Conversation.target_manager_email.is_(None),
+                )
+            )
+        if filter in ("needs_attention", "escalated_manager"):
+            query = query.filter(Conversation.status.in_(["escalated_manager", "in_progress"]))
+        elif filter == "resolved":
+            query = query.filter(Conversation.status == "resolved")
+    else:
+        if filter == "needs_attention":
+            query = query.filter(Conversation.status.in_(["escalated_staff", "escalated_manager", "in_progress"]))
+        elif filter == "escalated_manager":
+            query = query.filter(
+                or_(
+                    Conversation.escalation_target == "manager",
+                    Conversation.status == "escalated_manager",
+                )
+            )
+        elif filter == "resolved":
+            query = query.filter(Conversation.status == "resolved")
 
     convs = query.order_by(Conversation.updated_at.desc()).limit(limit).all()
     return [ConversationResponse(**serialize_conversation(c)) for c in convs]
@@ -332,22 +369,56 @@ def staff_escalate_to_manager(
     if not conv:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
 
+    target_mgr: Optional[Manager] = None
+    if request.manager_email and request.manager_email.strip():
+        clean_mgr_email = request.manager_email.strip().lower()
+        target_mgr = (
+            db.query(Manager)
+            .filter(Manager.email == clean_mgr_email, Manager.is_active.is_(True))
+            .first()
+        )
+        if not target_mgr:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy Quản lý đang hoạt động với email '{clean_mgr_email}'.",
+            )
+    else:
+        target_mgr = (
+            db.query(Manager)
+            .filter(Manager.is_active.is_(True))
+            .order_by(Manager.created_at.asc())
+            .first()
+        )
+
+    staff_display = _format_handler_display_name("agent", request.staff_name)
+    mgr_display = (
+        _format_handler_display_name("manager", target_mgr.full_name or target_mgr.email)
+        if target_mgr
+        else "QL - Quản lý"
+    )
+
     conv.status = "escalated_manager"
     conv.escalation_target = "manager"
-    conv.escalation_reason = (request.reason or "Nhân viên chuyển vượt cấp lên Quản lý.").strip()
+    conv.escalation_reason = (request.reason or "Nhân viên chuyển vượt cấp lên Quản lý xử lý.").strip()
+    conv.escalated_by_name = staff_display
+    conv.target_manager_email = target_mgr.email if target_mgr else None
+    conv.target_manager_name = mgr_display
+    conv.assigned_handler_name = None
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
 
+    target_label = f"{mgr_display} ({target_mgr.email})" if target_mgr else "Quản lý (Admin)"
     sys_msg = append_message(
         db,
         conv,
         sender="system",
         sender_name="Hệ thống CSKH",
-        content=f"{request.staff_name} đã chuyển tiếp yêu cầu này lên Quản lý (Admin): {conv.escalation_reason}",
+        content=f"{staff_display} đã chuyển tiếp yêu cầu này lên {target_label}: {conv.escalation_reason}",
     )
     db.refresh(conv)
     return {
         "success": True,
+        "message": f"Đã chuyển tiếp phiên chat lên {mgr_display}!",
         "conversation": ConversationResponse(**serialize_conversation(conv)),
         "system_message": ChatMessageResponse.model_validate(sys_msg),
     }

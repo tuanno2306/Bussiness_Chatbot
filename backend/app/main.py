@@ -1,11 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.core.database import Base, engine
 from backend.app.api.router import api_router
 import backend.app.models.db  # noqa: F401 - ensure all ORM models are registered before create_all
 
 Base.metadata.create_all(bind=engine)
+with engine.begin() as conn:
+    conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS target_manager_email VARCHAR(255);"))
+    conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS target_manager_name VARCHAR(100);"))
+    conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS escalated_by_name VARCHAR(100);"))
 
 app = FastAPI(
     title="Nova AI Assistant Enterprise API",
