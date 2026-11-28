@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { authFetch } from '../utils/authStorage';
+import { apiUrl } from '../config/api';
 
 interface PersonSalary {
   id: string;
@@ -43,7 +44,11 @@ interface TransactionSummary {
   total_revenue: number;
 }
 
-const API_ADMIN = 'http://localhost:8080/api/v1/admin';
+interface FinanceTransactionsSectionProps {
+  refreshSignal?: number;
+}
+
+const API_ADMIN = apiUrl('/api/v1/admin');
 
 const formatVND = (value: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value || 0);
@@ -57,7 +62,7 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
-export const FinanceTransactionsSection: React.FC = () => {
+export const FinanceTransactionsSection: React.FC<FinanceTransactionsSectionProps> = ({ refreshSignal = 0 }) => {
   const [managers, setManagers] = useState<PersonSalary[]>([]);
   const [staff, setStaff] = useState<PersonSalary[]>([]);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
@@ -120,6 +125,12 @@ export const FinanceTransactionsSection: React.FC = () => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      fetchAll();
+    }
+  }, [refreshSignal]);
 
   useEffect(() => {
     if (!didMountRef.current) {
@@ -282,7 +293,7 @@ export const FinanceTransactionsSection: React.FC = () => {
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                Giao Dịch Mua Bán Với Khách Hàng (Dữ Liệu Demo)
+                Giao Dịch Mua Bán Với Khách Hàng
               </h2>
               {summary && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -292,7 +303,7 @@ export const FinanceTransactionsSection: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Danh sách đơn hàng ảo gắn với khách hàng &amp; sản phẩm NovaSport để trình diễn báo cáo kinh doanh.
+              Danh sách đơn hàng gắn với khách hàng &amp; sản phẩm NovaSport để theo dõi doanh thu và tra cứu nhanh.
             </p>
           </div>
 

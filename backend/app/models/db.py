@@ -136,6 +136,7 @@ class ChatMessage(Base):
     content = Column(Text, nullable=False)
     confidence = Column(Float, nullable=True)
     is_unclear_flagged = Column(Boolean, nullable=False, default=False)
+    feedback = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
     conversation = relationship("Conversation", back_populates="messages")

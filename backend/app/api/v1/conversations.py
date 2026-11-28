@@ -16,6 +16,7 @@ from backend.app.models.schemas import (
     ConversationCreateRequest,
     ConversationResponse,
     EscalateConversationRequest,
+    MessageFeedbackRequest,
     TransactionResponse,
 )
 from backend.app.services.conversation_service import (
@@ -206,6 +207,49 @@ def escalate_conversation(
         "message": f"Đã chuyển vấn đề lên {target_label} thành công!",
         "conversation": ConversationResponse(**serialize_conversation(conv)),
         "system_message": ChatMessageResponse.model_validate(sys_msg),
+    }
+
+
+@customer_router.post(
+    "/{conversation_id}/messages/{message_id}/feedback",
+    summary="Lưu đánh giá hài lòng (helpful / unhelpful) cho tin nhắn của AI",
+)
+def submit_message_feedback(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    request: MessageFeedbackRequest,
+    db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("customer")),
+):
+    clean_email = principal.email.strip().lower()
+    conv = (
+        db.query(Conversation)
+        .filter(Conversation.id == conversation_id, Conversation.customer_email == clean_email)
+        .first()
+    )
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+
+    msg = (
+        db.query(ChatMessage)
+        .filter(
+            ChatMessage.id == message_id,
+            ChatMessage.conversation_id == conv.id,
+            ChatMessage.sender == "bot",
+        )
+        .first()
+    )
+    if not msg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin nhắn AI cần đánh giá.")
+
+    msg.feedback = request.feedback
+    if request.feedback == "unhelpful":
+        msg.is_unclear_flagged = True
+    db.commit()
+    db.refresh(msg)
+    return {
+        "success": True,
+        "message": ChatMessageResponse.model_validate(msg),
     }
 
 

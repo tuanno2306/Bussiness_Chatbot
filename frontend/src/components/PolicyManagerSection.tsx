@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { authFetch } from '../utils/authStorage';
+import { apiUrl } from '../config/api';
 
 interface PolicyItem {
   filename: string;
@@ -34,9 +35,13 @@ interface PreviewChunk {
   content: string;
 }
 
-const API_BASE = 'http://localhost:8080/api/v1/admin/policies';
+interface PolicyManagerSectionProps {
+  refreshSignal?: number;
+}
 
-export const PolicyManagerSection: React.FC = () => {
+const API_BASE = apiUrl('/api/v1/admin/policies');
+
+export const PolicyManagerSection: React.FC<PolicyManagerSectionProps> = ({ refreshSignal = 0 }) => {
   const [policies, setPolicies] = useState<PolicyItem[]>([]);
   const [vectorStatus, setVectorStatus] = useState<VectorDbStatus | null>(null);
   const [selectedFile, setSelectedFile] = useState<string>('');
@@ -85,6 +90,12 @@ export const PolicyManagerSection: React.FC = () => {
   useEffect(() => {
     fetchPolicies(true);
   }, []);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      fetchPolicies(false);
+    }
+  }, [refreshSignal]);
 
   const handleStartCreate = () => {
     setIsCreating(true);

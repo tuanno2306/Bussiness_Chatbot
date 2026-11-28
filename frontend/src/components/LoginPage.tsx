@@ -18,8 +18,9 @@ import {
   MailCheck
 } from 'lucide-react';
 import { UserRole } from '../types';
+import { apiUrl } from '../config/api';
 
-const API_BASE_URL = 'http://localhost:8080/api/v1/auth';
+const API_BASE_URL = apiUrl('/api/v1/auth');
 
 interface LoginPageProps {
   onLoginSuccess?: (

@@ -11,6 +11,7 @@ with engine.begin() as conn:
     conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS target_manager_email VARCHAR(255);"))
     conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS target_manager_name VARCHAR(100);"))
     conn.execute(text("ALTER TABLE conversations ADD COLUMN IF NOT EXISTS escalated_by_name VARCHAR(100);"))
+    conn.execute(text("ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS feedback VARCHAR(20);"))
 
 app = FastAPI(
     title="Nova AI Assistant Enterprise API",

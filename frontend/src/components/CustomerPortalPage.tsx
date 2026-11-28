@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { authFetch } from '../utils/authStorage';
+import { apiUrl } from '../config/api';
 import {
   Bot,
   Send,
@@ -35,6 +36,7 @@ interface Message {
   timestamp: string;
   sources?: string[];
   isUnclearFlagged?: boolean;
+  feedback?: 'helpful' | 'unhelpful' | null;
   orderInfo?: {
     code: string;
     status: string;
@@ -52,8 +54,8 @@ interface ConversationSummary {
   message_count: number;
 }
 
-const API_CHAT_STREAM = 'http://localhost:8080/api/v1/chat/stream';
-const API_CONVERSATIONS = 'http://localhost:8080/api/v1/conversations';
+const API_CHAT_STREAM = apiUrl('/api/v1/chat/stream');
+const API_CONVERSATIONS = apiUrl('/api/v1/conversations');
 
 const CONV_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   escalated_manager: { label: 'Đã báo Quản lý', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
@@ -141,6 +143,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
             senderName: r.sender_name,
             text: r.content,
             isUnclearFlagged: r.is_unclear_flagged,
+            feedback: r.feedback || null,
             timestamp: new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           }))
         );
@@ -285,6 +288,36 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     setEscalateTargetMsgId(msgDbId);
     setEscalateReason('');
     setEscalateModalOpen(true);
+  };
+
+  const handleMessageFeedback = async (msg: Message, value: 'helpful' | 'unhelpful') => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msg.id
+          ? {
+              ...m,
+              feedback: value,
+              isUnclearFlagged: value === 'unhelpful' ? true : m.isUnclearFlagged,
+            }
+          : m
+      )
+    );
+
+    if (activeConvId && msg.dbId) {
+      try {
+        await authFetch(`${API_CONVERSATIONS}/${activeConvId}/messages/${msg.dbId}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feedback: value }),
+        });
+      } catch (err) {
+        console.warn('Không thể lưu đánh giá phản hồi:', err);
+      }
+    }
+
+    if (value === 'unhelpful') {
+      openEscalateModal(msg.dbId);
+    }
   };
 
   const handleSubmitEscalation = async (e: React.FormEvent) => {
@@ -583,14 +616,24 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
                         <div className="flex items-center gap-2 flex-wrap pl-1 text-[11px] text-slate-400">
                           <span>Câu trả lời hữu ích?</span>
                           <button
-                            onClick={() => alert('Cảm ơn Quý khách đã đánh giá tích cực!')}
-                            className="hover:text-emerald-600 p-1 rounded transition cursor-pointer"
+                            onClick={() => handleMessageFeedback(m, 'helpful')}
+                            title="Hữu ích"
+                            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+                              m.feedback === 'helpful'
+                                ? 'text-emerald-600 bg-emerald-50 font-semibold px-1.5'
+                                : 'hover:text-emerald-600'
+                            }`}
                           >
                             <ThumbsUp className="w-3 h-3" />
+                            {m.feedback === 'helpful' && <span>Hữu ích</span>}
                           </button>
                           <button
-                            onClick={() => openEscalateModal(m.dbId)}
-                            className="hover:text-rose-600 p-1 rounded transition cursor-pointer"
+                            onClick={() => handleMessageFeedback(m, 'unhelpful')}
+                            className={`p-1 rounded transition cursor-pointer ${
+                              m.feedback === 'unhelpful'
+                                ? 'text-rose-600 bg-rose-50'
+                                : 'hover:text-rose-600'
+                            }`}
                             title="Báo chưa hài lòng"
                           >
                             <ThumbsDown className="w-3 h-3" />

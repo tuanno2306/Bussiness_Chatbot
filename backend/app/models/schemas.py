@@ -112,6 +112,10 @@ class AgentReplyRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=5000)
 
 
+class MessageFeedbackRequest(BaseModel):
+    feedback: Literal["helpful", "unhelpful"]
+
+
 class ChatMessageResponse(BaseModel):
     id: uuid.UUID
     conversation_id: uuid.UUID
@@ -120,6 +124,7 @@ class ChatMessageResponse(BaseModel):
     content: str
     confidence: Optional[float] = None
     is_unclear_flagged: bool = False
+    feedback: Optional[str] = None
     created_at: datetime
 
     class Config:

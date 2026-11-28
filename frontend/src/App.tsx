@@ -10,10 +10,11 @@ import {
   saveAuthSession,
   UNAUTHORIZED_EVENT,
 } from './utils/authStorage';
+import { apiUrl } from './config/api';
 
 export type { AuthUser };
 
-const API_AUTH_ME = 'http://localhost:8080/api/v1/auth/me';
+const API_AUTH_ME = apiUrl('/api/v1/auth/me');
 
 export const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);

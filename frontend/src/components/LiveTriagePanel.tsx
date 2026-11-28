@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../types';
 import { authFetch } from '../utils/authStorage';
+import { apiUrl } from '../config/api';
 
 interface ConversationRow {
   id: string;
@@ -67,6 +68,7 @@ interface LiveTriagePanelProps {
   userRole: UserRole;
   currentUserName?: string;
   currentUserEmail?: string;
+  refreshSignal?: number;
 }
 
 const formatHandlerName = (role: UserRole, rawName?: string): string => {
@@ -79,8 +81,8 @@ const formatHandlerName = (role: UserRole, rawName?: string): string => {
   return `${prefix} - ${clean}`;
 };
 
-const API_BASE = 'http://localhost:8080/api/v1/admin/conversations';
-const API_MANAGERS = 'http://localhost:8080/api/v1/admin/conversations/managers';
+const API_BASE = apiUrl('/api/v1/admin/conversations');
+const API_MANAGERS = apiUrl('/api/v1/admin/conversations/managers');
 
 const formatVND = (val: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
@@ -121,6 +123,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
   userRole,
   currentUserName,
   currentUserEmail,
+  refreshSignal = 0,
 }) => {
   const displayHandlerName = formatHandlerName(userRole, currentUserName);
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
@@ -205,6 +208,12 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
       fetchManagers();
     }
   }, [userRole]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      fetchConversations();
+    }
+  }, [refreshSignal]);
 
   useEffect(() => {
     if (!selectedConv) return;

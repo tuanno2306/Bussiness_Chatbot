@@ -1,41 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Search,
   Command,
-  Sliders,
-  Bell,
-  Cpu,
-  Layers,
   Sparkles,
   TrendingUp,
   CheckCircle2,
   ShieldCheck,
-  Zap,
-  Globe,
   MessageSquare,
   AlertCircle,
   FileText,
-  Database,
-  ArrowUpRight,
+  ShoppingBag,
   Send,
-  UserCheck,
   LogOut,
-  ExternalLink,
-  ChevronDown,
   RefreshCw,
   UserPlus,
   Users,
   X,
-  Lock,
-  Unlock,
-  Check
+  Check,
 } from 'lucide-react';
-import { ConversationItem, UserRole } from '../types';
+import { UserRole } from '../types';
 import { PolicyManagerSection } from './PolicyManagerSection';
 import { FinanceTransactionsSection } from './FinanceTransactionsSection';
 import { LiveTriagePanel } from './LiveTriagePanel';
 import { authFetch } from '../utils/authStorage';
+import { apiUrl } from '../config/api';
 
 interface DashboardPageProps {
   userRole?: UserRole;
@@ -53,59 +42,57 @@ interface StaffMember {
   createdAt?: string;
 }
 
-const mockConversations: ConversationItem[] = [
-  {
-    id: 'conv-101',
-    customerName: 'Nguyễn Văn An',
-    channel: 'web',
-    lastMessage: 'Chính sách đổi trả sản phẩm thời trang trong bao nhiêu ngày?',
-    botReplyPreview: 'Đổi size miễn phí trong 7 ngày theo chính sách bảo hành 2026...',
-    ragConfidence: 98,
-    status: 'resolved',
-    timestamp: '1 phút trước'
-  },
-  {
-    id: 'conv-102',
-    customerName: 'Trần Thị Hoa',
-    channel: 'zalo',
-    lastMessage: 'Tôi muốn đặt số lượng 5,000 chiếc áo in logo riêng để xuất khẩu',
-    botReplyPreview: 'Yêu cầu báo giá sỉ vượt thẩm quyền, chuyển tiếp nhân viên...',
-    ragConfidence: 52,
-    status: 'needs_attention',
-    timestamp: '3 phút trước',
-    suggestedAction: 'Báo giá sỉ B2B'
-  },
-  {
-    id: 'conv-103',
-    customerName: 'Lê Minh Đức',
-    channel: 'facebook',
-    lastMessage: 'Đơn #DH-8821 của mình đã đến kho Hà Nội chưa shop?',
-    botReplyPreview: 'Tool check_order_status(DH-8821): Đơn đang giao qua GHN...',
-    ragConfidence: 100,
-    status: 'resolved',
-    timestamp: '6 phút trước'
-  },
-  {
-    id: 'conv-104',
-    customerName: 'Hoàng Hải Yến',
-    channel: 'web',
-    lastMessage: 'Shop có xuất hóa đơn GTGT điện tử ngay khi thanh toán không?',
-    botReplyPreview: 'Có hỗ trợ xuất hóa đơn điện tử tự động qua email...',
-    ragConfidence: 94,
-    status: 'resolved',
-    timestamp: '12 phút trước'
-  }
-];
+interface AnalyticsOverview {
+  conversations_today: number;
+  total_conversations: number;
+  ai_resolved_count: number;
+  ai_resolved_rate: number;
+  helpful_count: number;
+  unhelpful_count: number;
+  feedback_count: number;
+  satisfaction_rate: number | null;
+  active_staff_count: number;
+  total_staff_count: number;
+  pending_escalations: number;
+}
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ 
+interface SearchResultsPayload {
+  query: string;
+  conversations: Array<{
+    id: string;
+    customer_name: string;
+    customer_email: string;
+    title: string;
+    status: string;
+  }>;
+  people: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  }>;
+  transactions: Array<{
+    id: string;
+    order_code: string;
+    customer_name: string;
+    product_name: string;
+    total_amount: number;
+    status: string;
+  }>;
+  policies: Array<{
+    filename: string;
+    title: string;
+    category: string;
+    chunk_count: number;
+  }>;
+}
+
+export const DashboardPage: React.FC<DashboardPageProps> = ({
   userRole = 'admin',
   userName,
   userEmail,
-  onLogout 
+  onLogout,
 }) => {
-  const [conversations, setConversations] = useState<ConversationItem[]>(mockConversations);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'needs_attention'>('all');
-  
   // Interactive mini test chat state
   const [testInput, setTestInput] = useState('');
   const [testMessages, setTestMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([
@@ -116,17 +103,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   ]);
   const [isTyping, setIsTyping] = useState(false);
 
+  // Real Telemetry Overview + Sync state
+  const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+
+  // Ctrl+K Quick Search Palette
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [searchingGlobal, setSearchingGlobal] = useState(false);
+  const [searchResults, setSearchResults] = useState<SearchResultsPayload | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   // Staff Management State (Exclusively for Sếp/Admin)
-  const [staffList, setStaffList] = useState<StaffMember[]>([
-    {
-      id: 'staff-1',
-      fullName: 'Trần Thị Tư Vấn',
-      email: 'tuvan01@enterprise.com',
-      phoneNumber: '0988 776 655',
-      isActive: true,
-      createdAt: 'Hôm nay'
-    }
-  ]);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffEmail, setNewStaffEmail] = useState('');
@@ -135,32 +125,106 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [staffActionLoading, setStaffActionLoading] = useState(false);
   const [staffAlert, setStaffAlert] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
-  // Fetch staff list from backend if user is admin
-  useEffect(() => {
-    if (userRole === 'admin') {
-      authFetch('http://localhost:8080/api/v1/admin/staff')
-        .then(res => (res.ok ? res.json() : []))
-        .then(data => {
-          if (Array.isArray(data) && data.length > 0) {
-            setStaffList(data.map((u: any) => ({
-              id: u.id,
-              fullName: u.full_name || 'Nhân viên Tư vấn',
-              email: u.email,
-              phoneNumber: u.phone_number || 'N/A',
-              isActive: u.is_active,
-              createdAt: new Date(u.created_at).toLocaleDateString('vi-VN')
-            })));
-          }
-        })
-        .catch(err => console.log('Demo mode for staff list:', err));
+  const fetchOverview = useCallback(async () => {
+    try {
+      const res = await authFetch(apiUrl('/api/v1/admin/analytics/overview'));
+      if (res.ok) {
+        setOverview(await res.json());
+      }
+    } catch (err) {
+      console.error('Lỗi tải thống kê tổng quan:', err);
+    }
+  }, []);
+
+  const fetchStaffList = useCallback(async () => {
+    if (userRole !== 'admin') return;
+    try {
+      const res = await authFetch(apiUrl('/api/v1/admin/staff'));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setStaffList(
+          data.map((u: any) => ({
+            id: u.id,
+            fullName: u.full_name || 'Nhân viên Tư vấn',
+            email: u.email,
+            phoneNumber: u.phone_number || 'N/A',
+            isActive: u.is_active,
+            createdAt: new Date(u.created_at).toLocaleDateString('vi-VN'),
+          }))
+        );
+      }
+    } catch (err) {
+      console.error('Lỗi tải danh sách nhân viên:', err);
     }
   }, [userRole]);
 
-  const handleTakeover = (id: string, name: string) => {
-    setConversations(prev => 
-      prev.map(c => c.id === id ? { ...c, status: 'in_progress' } : c)
-    );
-    alert(`⚡ Bạn đã tiếp quản phiên chat của ${name}. Bot đã chuyển quyền điều khiển cho bạn.`);
+  useEffect(() => {
+    fetchOverview();
+    fetchStaffList();
+  }, [fetchOverview, fetchStaffList]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setIsSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 50);
+    } else {
+      setQuickQuery('');
+      setSearchResults(null);
+    }
+  }, [isSearchOpen]);
+
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const trimmed = quickQuery.trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setSearchingGlobal(true);
+      try {
+        const res = await authFetch(apiUrl(`/api/v1/admin/search?q=${encodeURIComponent(trimmed)}`));
+        if (res.ok) {
+          setSearchResults(await res.json());
+        }
+      } catch (err) {
+        console.error('Lỗi tìm kiếm nhanh:', err);
+      } finally {
+        setSearchingGlobal(false);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [quickQuery, isSearchOpen]);
+
+  const handleLiveSync = async () => {
+    setSyncing(true);
+    try {
+      await Promise.all([fetchOverview(), fetchStaffList()]);
+      setRefreshSignal((n) => n + 1);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const jumpToSection = (sectionId: string) => {
+    setIsSearchOpen(false);
+    setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   const handleSendTest = async (e: React.FormEvent) => {
@@ -173,7 +237,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setIsTyping(true);
 
     try {
-      const res = await authFetch('http://localhost:8080/api/v1/chat/stream', {
+      const res = await authFetch(apiUrl('/api/v1/chat/stream'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -187,7 +251,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const reader = res.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let replyText = '';
-      let sources: string[] = [];
 
       while (true) {
         const { value, done } = await reader.read();
@@ -199,7 +262,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           try {
             const parsed = JSON.parse(trimmed.replace(/^data:\s*/, ''));
             if (parsed.type === 'token' && parsed.content) replyText += parsed.content;
-            if (parsed.type === 'done' && parsed.sources) sources = parsed.sources;
           } catch {
             // skip partial chunk
           }
@@ -226,7 +288,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setStaffAlert(null);
 
     try {
-      const res = await authFetch('http://localhost:8080/api/v1/admin/staff', {
+      const res = await authFetch(apiUrl('/api/v1/admin/staff'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -254,6 +316,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         setNewStaffName('');
         setNewStaffEmail('');
         setNewStaffPhone('');
+        fetchOverview();
         setTimeout(() => {
           setIsStaffModalOpen(false);
           setStaffAlert(null);
@@ -263,43 +326,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         setStaffAlert({ type: 'error', msg: err.detail || 'Lỗi khi cấp tài khoản.' });
       }
     } catch {
-      // Offline fallback demo
-      setStaffList(prev => [
-        {
-          id: Date.now().toString(),
-          fullName: newStaffName,
-          email: newStaffEmail,
-          phoneNumber: newStaffPhone || 'N/A',
-          isActive: true,
-          createdAt: 'Vừa xong'
-        },
-        ...prev
-      ]);
-      setStaffAlert({ type: 'success', msg: `Cấp tài khoản thành công cho ${newStaffName} (Demo)!` });
-      setTimeout(() => {
-        setIsStaffModalOpen(false);
-        setStaffAlert(null);
-      }, 1000);
+      setStaffAlert({ type: 'error', msg: 'Không thể kết nối máy chủ để cấp tài khoản.' });
     } finally {
       setStaffActionLoading(false);
     }
   };
 
-  const handleToggleStaffStatus = async (id: string, currentStatus: boolean, name: string) => {
+  const handleToggleStaffStatus = async (id: string, currentStatus: boolean) => {
     try {
-      await authFetch(`http://localhost:8080/api/v1/admin/staff/${id}/toggle-status`, {
-        method: 'PATCH'
+      const res = await authFetch(apiUrl(`/api/v1/admin/staff/${id}/toggle-status`), {
+        method: 'PATCH',
       });
+      if (res.ok) {
+        setStaffList(prev => prev.map(s => s.id === id ? { ...s, isActive: !currentStatus } : s));
+        fetchOverview();
+      }
     } catch (e) {
-      console.log('Demo toggle status:', e);
+      console.error('Lỗi cập nhật trạng thái nhân viên:', e);
     }
-    setStaffList(prev => prev.map(s => s.id === id ? { ...s, isActive: !currentStatus } : s));
   };
-
-  const filteredConversations = conversations.filter(c => {
-    if (activeFilter === 'needs_attention') return c.status === 'needs_attention';
-    return true;
-  });
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-indigo-500 selection:text-white">
@@ -324,20 +369,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         {/* Center: Command Trigger */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200 text-xs text-slate-500 w-72 lg:w-96 cursor-pointer hover:bg-slate-100 hover:border-slate-300 transition">
+        <button
+          type="button"
+          onClick={() => setIsSearchOpen(true)}
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200 text-xs text-slate-500 w-72 lg:w-96 cursor-pointer hover:bg-slate-100 hover:border-slate-300 transition text-left"
+        >
           <Search className="w-3.5 h-3.5 text-slate-400" />
           <span className="flex-1 truncate">Tìm kiếm tri thức, đơn hàng, khách...</span>
           <div className="flex items-center gap-1 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 shadow-2xs">
             <Command className="w-3 h-3" />
             <span>K</span>
           </div>
-        </div>
+        </button>
 
         {/* Right: Engine Status & User Profile */}
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            className="sm:hidden p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
+            title="Tìm kiếm nhanh"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="hidden sm:inline">Online (99.98%)</span>
+            <span className="hidden sm:inline">Live DB</span>
           </div>
 
           <div className="h-4 w-[1px] bg-slate-200 hidden sm:block" />
@@ -398,15 +456,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </button>
             )}
 
-            <button className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-xs">
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Đồng bộ Live</span>
+            <button
+              type="button"
+              onClick={handleLiveSync}
+              disabled={syncing}
+              className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition cursor-pointer shadow-xs disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{syncing ? 'Đang đồng bộ...' : 'Đồng bộ Live'}</span>
             </button>
           </div>
         </div>
 
         {/* =================================================================== */}
-        {/* BENTO ROW 1: 4 TELEMETRY KPI METRICS */}
+        {/* BENTO ROW 1: 4 REAL TELEMETRY KPI METRICS */}
         {/* =================================================================== */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           
@@ -419,12 +482,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
             <div className="mt-4 flex items-baseline justify-between">
-              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">1,428</span>
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">
+                {overview ? overview.conversations_today : '—'}
+              </span>
               <span className="inline-flex items-center text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                <TrendingUp className="w-3 h-3 mr-1" /> +14.2%
+                <TrendingUp className="w-3 h-3 mr-1" /> {overview ? `${overview.total_conversations} tổng` : '...'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2">Tổng số phiên tương tác 24h</p>
+            <p className="text-[11px] text-slate-400 mt-2">Phiên có tương tác trong ngày</p>
           </div>
 
           {/* Metric 2 */}
@@ -436,12 +501,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
             <div className="mt-4 flex items-baseline justify-between">
-              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">88.5%</span>
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">
+                {overview ? `${overview.ai_resolved_rate}%` : '—'}
+              </span>
               <span className="inline-flex items-center text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Mục tiêu 85%
+                {overview ? `${overview.pending_escalations} ca chờ` : '...'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2">1,264 phiên xử lý không cần người</p>
+            <p className="text-[11px] text-slate-400 mt-2">
+              {overview ? `${overview.ai_resolved_count} phiên xử lý không cần người` : 'Đang tính từ dữ liệu thật'}
+            </p>
           </div>
 
           {/* Metric 3 */}
@@ -453,12 +522,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
             <div className="mt-4 flex items-baseline justify-between">
-              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">97.2%</span>
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">
+                {overview
+                  ? overview.satisfaction_rate !== null
+                    ? `${overview.satisfaction_rate}%`
+                    : 'Chưa có'
+                  : '—'}
+              </span>
               <span className="inline-flex items-center text-xs font-mono font-bold text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded-full border border-cyan-200">
-                Đánh giá tốt
+                {overview ? `${overview.feedback_count} đánh giá` : '...'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2">Phản hồi tích cực từ khách hàng</p>
+            <p className="text-[11px] text-slate-400 mt-2">
+              {overview && overview.feedback_count > 0
+                ? `${overview.helpful_count} hài lòng • ${overview.unhelpful_count} chưa rõ`
+                : 'Khách hàng chưa gửi đánh giá'}
+            </p>
           </div>
 
           {/* Metric 4 */}
@@ -470,12 +549,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             </div>
             <div className="mt-4 flex items-baseline justify-between">
-              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">{staffList.length}</span>
+              <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900">
+                {overview ? overview.active_staff_count : staffList.filter(s => s.isActive).length}
+              </span>
               <span className="inline-flex items-center text-xs font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                Đang trực ca
+                {overview ? `${overview.total_staff_count} nhân viên` : 'Đang trực ca'}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-2">Tài khoản nhân viên hoạt động</p>
+            <p className="text-[11px] text-slate-400 mt-2">Tài khoản nhân viên đang hoạt động</p>
           </div>
 
         </div>
@@ -483,13 +564,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* =================================================================== */}
         {/* BENTO ROW 2: LIVE CONVERSATION STREAM & KNOWLEDGE INGESTION */}
         {/* =================================================================== */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div id="section-triage" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Left: Live Conversation Triage (Real PostgreSQL + HITL) */}
           <LiveTriagePanel
             userRole={userRole}
             currentUserName={userName}
             currentUserEmail={userEmail}
+            refreshSignal={refreshSignal}
           />
 
           {/* Right: Internal Quick CSKH Lookup Console */}
@@ -551,7 +633,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* BENTO ROW 3: STAFF MANAGEMENT SECTION (EXCLUSIVELY FOR SẾP / ADMIN) */}
         {/* =================================================================== */}
         {userRole === 'admin' && (
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div id="section-staff" className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
               <div>
                 <div className="flex items-center gap-2">
@@ -617,7 +699,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button
-                          onClick={() => handleToggleStaffStatus(s.id, s.isActive, s.fullName)}
+                          onClick={() => handleToggleStaffStatus(s.id, s.isActive)}
                           className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer border ${
                             s.isActive
                               ? 'bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border-slate-200 hover:border-rose-200'
@@ -638,12 +720,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* =================================================================== */}
         {/* BENTO ROW 4: POLICY & KNOWLEDGE BASE MANAGEMENT (ADMIN ONLY) */}
         {/* =================================================================== */}
-        {userRole === 'admin' && <PolicyManagerSection />}
+        {userRole === 'admin' && (
+          <div id="section-policies">
+            <PolicyManagerSection refreshSignal={refreshSignal} />
+          </div>
+        )}
 
         {/* =================================================================== */}
-        {/* BENTO ROW 5: PAYROLL & DEMO TRANSACTIONS (ADMIN ONLY) */}
+        {/* BENTO ROW 5: PAYROLL & TRANSACTIONS (ADMIN ONLY) */}
         {/* =================================================================== */}
-        {userRole === 'admin' && <FinanceTransactionsSection />}
+        {userRole === 'admin' && (
+          <div id="section-transactions">
+            <FinanceTransactionsSection refreshSignal={refreshSignal} />
+          </div>
+        )}
 
       </main>
 
@@ -768,6 +858,175 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL: COMMAND PALETTE TÌM KIẾM NHANH (CTRL+K / CMD+K) */}
+      {/* ===================================================================== */}
+      {isSearchOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-start justify-center p-4 pt-16 z-50"
+          onClick={() => setIsSearchOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-100">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="Tìm mã đơn (#DH-...), tên/email khách, nhân viên, file policy..."
+                className="flex-1 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
+              {searchingGlobal && (
+                <RefreshCw className="w-3.5 h-3.5 text-indigo-500 animate-spin shrink-0" />
+              )}
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[60vh] overflow-y-auto p-3 space-y-3 text-xs">
+              {!quickQuery.trim() ? (
+                <div className="p-6 text-center text-slate-400">
+                  Nhập từ khóa để tìm nhanh hội thoại, khách hàng, nhân viên, đơn hàng hoặc chính sách.
+                </div>
+              ) : searchResults ? (
+                (() => {
+                  const hasAny =
+                    searchResults.conversations.length > 0 ||
+                    searchResults.people.length > 0 ||
+                    searchResults.transactions.length > 0 ||
+                    searchResults.policies.length > 0;
+                  if (!hasAny) {
+                    return (
+                      <div className="p-6 text-center text-slate-400">
+                        Không tìm thấy kết quả nào khớp với &ldquo;{searchResults.query}&rdquo;.
+                      </div>
+                    );
+                  }
+                  return (
+                    <>
+                      {searchResults.conversations.length > 0 && (
+                        <div>
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Hội thoại ({searchResults.conversations.length})
+                          </div>
+                          {searchResults.conversations.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => jumpToSection('section-triage')}
+                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-800 truncate">{c.customer_name} • {c.title}</div>
+                                <div className="text-[11px] font-mono text-slate-400 truncate">{c.customer_email}</div>
+                              </div>
+                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                                {c.status}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {searchResults.transactions.length > 0 && (
+                        <div>
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Đơn hàng / Giao dịch ({searchResults.transactions.length})
+                          </div>
+                          {searchResults.transactions.map((tx) => (
+                            <button
+                              key={tx.id}
+                              type="button"
+                              onClick={() => jumpToSection('section-transactions')}
+                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ShoppingBag className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-800 truncate">
+                                    #{tx.order_code} — {tx.product_name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">{tx.customer_name}</div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">
+                                {tx.status}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {searchResults.policies.length > 0 && (
+                        <div>
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Chính sách &amp; Tri thức ({searchResults.policies.length})
+                          </div>
+                          {searchResults.policies.map((p) => (
+                            <button
+                              key={p.filename}
+                              type="button"
+                              onClick={() => jumpToSection('section-policies')}
+                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-800 truncate">{p.title}</div>
+                                  <div className="text-[11px] font-mono text-slate-400 truncate">{p.filename}</div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                                {p.chunk_count} chunks
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {searchResults.people.length > 0 && (
+                        <div>
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Khách hàng &amp; Nhân sự ({searchResults.people.length})
+                          </div>
+                          {searchResults.people.map((person) => (
+                            <button
+                              key={person.id}
+                              type="button"
+                              onClick={() =>
+                                jumpToSection(person.role === 'agent' ? 'section-staff' : 'section-triage')
+                              }
+                              className="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-800 truncate">{person.name}</div>
+                                <div className="text-[11px] font-mono text-slate-400 truncate">{person.email}</div>
+                              </div>
+                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 shrink-0">
+                                {person.role === 'agent' ? 'Nhân viên' : 'Khách hàng'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              ) : null}
+            </div>
           </div>
         </div>
       )}
