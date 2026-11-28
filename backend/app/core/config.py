@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     # CORS Origins
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:5173"
 
+    # JWT Authentication
+    JWT_SECRET_KEY: str = ""
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 480
+
     # NVIDIA NIM LLM & Nemotron Embedding
     NVIDIA_API_KEY: str = ""
     NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"

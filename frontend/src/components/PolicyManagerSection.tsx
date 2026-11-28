@@ -10,6 +10,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import { authFetch } from '../utils/authStorage';
 
 interface PolicyItem {
   filename: string;
@@ -51,7 +52,7 @@ export const PolicyManagerSection: React.FC = () => {
   const fetchPolicies = async (selectFirst = false) => {
     setLoadingList(true);
     try {
-      const res = await fetch(API_BASE);
+      const res = await authFetch(API_BASE);
       if (!res.ok) throw new Error('Không thể tải danh sách policy');
       const data = await res.json();
       setPolicies(data.policies || []);
@@ -72,7 +73,7 @@ export const PolicyManagerSection: React.FC = () => {
     setIsCreating(false);
     setSelectedFile(filename);
     try {
-      const res = await fetch(`${API_BASE}/${encodeURIComponent(filename)}`);
+      const res = await authFetch(`${API_BASE}/${encodeURIComponent(filename)}`);
       if (!res.ok) throw new Error('Không thể tải nội dung policy');
       const data = await res.json();
       setEditorContent(data.content || '');
@@ -99,7 +100,7 @@ export const PolicyManagerSection: React.FC = () => {
     if (!targetName) return;
     setAlert(null);
     try {
-      const res = await fetch(`${API_BASE}/preview`, {
+      const res = await authFetch(`${API_BASE}/preview`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filename: targetName, content: editorContent }),
@@ -128,7 +129,7 @@ export const PolicyManagerSection: React.FC = () => {
         ? { filename: targetName, content: editorContent }
         : { content: editorContent };
 
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -158,7 +159,7 @@ export const PolicyManagerSection: React.FC = () => {
     setSaving(true);
     setAlert(null);
     try {
-      const res = await fetch(`${API_BASE}/${encodeURIComponent(selectedFile)}`, {
+      const res = await authFetch(`${API_BASE}/${encodeURIComponent(selectedFile)}`, {
         method: 'DELETE',
       });
       const data = await res.json();

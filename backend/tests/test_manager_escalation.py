@@ -6,9 +6,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.app.core.database import Base, get_db
-from backend.app.core.security import hash_password
+from backend.app.core.security import create_access_token, hash_password
 from backend.app.main import app
-from backend.app.models.db import Conversation, Manager
+from backend.app.models.db import Conversation, Employee, Manager
 
 
 class TestManagerEscalation(unittest.TestCase):
@@ -48,6 +48,13 @@ class TestManagerEscalation(unittest.TestCase):
             full_name="Quản Lý B",
             is_active=True,
         )
+        self.agent = Employee(
+            id=uuid.uuid4(),
+            email="thao@enterprise.com",
+            hashed_password=hash_password("123456"),
+            full_name="Nguyễn Thu Thảo",
+            is_active=True,
+        )
         self.conv_bot = Conversation(
             id=uuid.uuid4(),
             customer_email="khach_bot@example.com",
@@ -82,12 +89,23 @@ class TestManagerEscalation(unittest.TestCase):
             escalation_target="staff",
             assigned_handler_name="CSKH - Nguyễn Thu Thảo",
         )
-        db.add_all([self.mgr_a, self.mgr_b, self.conv_bot, self.conv_staff, self.conv_for_a, self.conv_for_b])
+        db.add_all([self.mgr_a, self.mgr_b, self.agent, self.conv_bot, self.conv_staff, self.conv_for_a, self.conv_for_b])
         db.commit()
+
         self.conv_bot_id = str(self.conv_bot.id)
         self.conv_staff_id = str(self.conv_staff.id)
         self.conv_for_a_id = str(self.conv_for_a.id)
         self.conv_for_b_id = str(self.conv_for_b.id)
+
+        self.agent_headers = {
+            "Authorization": f"Bearer {create_access_token(str(self.agent.id), 'agent', self.agent.email, self.agent.full_name)}"
+        }
+        self.mgr_a_headers = {
+            "Authorization": f"Bearer {create_access_token(str(self.mgr_a.id), 'admin', self.mgr_a.email, self.mgr_a.full_name)}"
+        }
+        self.mgr_b_headers = {
+            "Authorization": f"Bearer {create_access_token(str(self.mgr_b.id), 'admin', self.mgr_b.email, self.mgr_b.full_name)}"
+        }
         db.close()
 
     def tearDown(self):
@@ -98,6 +116,7 @@ class TestManagerEscalation(unittest.TestCase):
         # 1. Nhân viên chuyển conv_for_a lên Quản lý A
         res_a = self.client.post(
             f"/api/v1/admin/conversations/{self.conv_for_a_id}/escalate-manager",
+            headers=self.agent_headers,
             json={
                 "reason": "Cần Quản lý A phê duyệt hoàn tiền",
                 "staff_name": "Nguyễn Thu Thảo",
@@ -114,6 +133,7 @@ class TestManagerEscalation(unittest.TestCase):
         # 2. Nhân viên chuyển conv_for_b lên Quản lý B
         res_b = self.client.post(
             f"/api/v1/admin/conversations/{self.conv_for_b_id}/escalate-manager",
+            headers=self.agent_headers,
             json={
                 "reason": "Báo giá sỉ 1000 áo",
                 "staff_name": "Trần Thị Mai",
@@ -125,7 +145,8 @@ class TestManagerEscalation(unittest.TestCase):
         # 3. Giao diện Quản lý A chỉ hiện đúng conv_for_a (không hiện bot, staff-only, hay ca của Quản lý B)
         list_a = self.client.get(
             "/api/v1/admin/conversations",
-            params={"role": "admin", "manager_email": "mgr_a@enterprise.com", "filter": "all"},
+            headers=self.mgr_a_headers,
+            params={"filter": "all"},
         )
         self.assertEqual(list_a.status_code, 200)
         ids_a = [c["id"] for c in list_a.json()]
@@ -134,6 +155,7 @@ class TestManagerEscalation(unittest.TestCase):
         # 4. Quản lý A tiếp quản và trả lời -> cuộc chat vẫn còn trong danh sách của Quản lý A
         takeover = self.client.post(
             f"/api/v1/admin/conversations/{self.conv_for_a_id}/takeover",
+            headers=self.mgr_a_headers,
             json={"handler_name": "QL - Quản Lý A"},
         )
         self.assertEqual(takeover.status_code, 200)
@@ -141,14 +163,16 @@ class TestManagerEscalation(unittest.TestCase):
 
         list_a_after_takeover = self.client.get(
             "/api/v1/admin/conversations",
-            params={"role": "admin", "manager_email": "mgr_a@enterprise.com", "filter": "escalated_manager"},
+            headers=self.mgr_a_headers,
+            params={"filter": "escalated_manager"},
         )
         self.assertEqual([c["id"] for c in list_a_after_takeover.json()], [self.conv_for_a_id])
 
         # 5. Nhân viên vẫn xem được danh sách cần hỗ trợ gồm cả escalated_staff và escalated_manager
         list_agent = self.client.get(
             "/api/v1/admin/conversations",
-            params={"role": "agent", "filter": "needs_attention"},
+            headers=self.agent_headers,
+            params={"filter": "needs_attention"},
         )
         agent_ids = {c["id"] for c in list_agent.json()}
         self.assertIn(self.conv_staff_id, agent_ids)
@@ -158,6 +182,7 @@ class TestManagerEscalation(unittest.TestCase):
     def test_escalate_to_unknown_manager_returns_404(self):
         res = self.client.post(
             f"/api/v1/admin/conversations/{self.conv_for_a_id}/escalate-manager",
+            headers=self.agent_headers,
             json={
                 "reason": "Test",
                 "staff_name": "Nguyễn Thu Thảo",

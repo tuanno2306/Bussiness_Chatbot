@@ -7,11 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from backend.app.core.auth_deps import require_roles
 from backend.app.core.database import get_db
 from backend.app.models.db import Employee, Transaction, User
 from backend.app.models.schemas import TransactionCreateRequest, TransactionResponse
 
-router = APIRouter(prefix="/admin/transactions", tags=["Admin Sales & Demo Transactions"])
+router = APIRouter(
+    prefix="/admin/transactions",
+    tags=["Admin Sales & Demo Transactions"],
+    dependencies=[Depends(require_roles("admin"))],
+)
 
 _DEMO_PRODUCTS = [
     ("Áo Đấu NovaPro DryFit 2026", "NV-AO-DRY-01", 349000, ["S", "M", "L", "XL"]),

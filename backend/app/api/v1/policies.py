@@ -1,12 +1,17 @@
 import logging
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from backend.app.api.v1.chat import rag_service
+from backend.app.core.auth_deps import require_roles
 from backend.app.services.knowledge_sync_service import KnowledgeSyncService
 
 logger = logging.getLogger("uvicorn.error")
-router = APIRouter(prefix="/admin/policies", tags=["Manager Knowledge & Policy"])
+router = APIRouter(
+    prefix="/admin/policies",
+    tags=["Manager Knowledge & Policy"],
+    dependencies=[Depends(require_roles("admin"))],
+)
 
 sync_service = KnowledgeSyncService()
 

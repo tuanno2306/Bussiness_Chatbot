@@ -22,7 +22,12 @@ import { UserRole } from '../types';
 const API_BASE_URL = 'http://localhost:8080/api/v1/auth';
 
 interface LoginPageProps {
-  onLoginSuccess?: (role: UserRole, user?: { email: string; fullName: string }) => void;
+  onLoginSuccess?: (
+    role: UserRole,
+    user?: { email: string; fullName: string },
+    accessToken?: string,
+    rememberMe?: boolean
+  ) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
@@ -92,16 +97,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         const data = await response.json();
         setIsLoading(false);
         const resolvedRole = (data.user?.role as UserRole) || 'customer';
-        onLoginSuccess?.(resolvedRole, {
-          email: data.user?.email || cleanInput,
-          fullName: data.user?.full_name || (
-            resolvedRole === 'admin' 
-              ? 'System Administrator' 
-              : resolvedRole === 'agent' 
-              ? 'Nhân viên Tư vấn' 
-              : 'Khách hàng'
-          )
-        });
+        onLoginSuccess?.(
+          resolvedRole,
+          {
+            email: data.user?.email || cleanInput,
+            fullName:
+              data.user?.full_name ||
+              (resolvedRole === 'admin'
+                ? 'System Administrator'
+                : resolvedRole === 'agent'
+                ? 'Nhân viên Tư vấn'
+                : 'Khách hàng'),
+          },
+          data.access_token,
+          rememberMe
+        );
         return;
       } else {
         const errorData = await response.json().catch(() => ({}));
@@ -110,37 +120,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         return;
       }
     } catch (err) {
-      console.warn('Backend API chưa phản hồi, chuyển chế độ nhận diện tự động:', err);
-    }
-
-    // Nhận diện vai trò tự động (Fallback khi backend chưa bật hoặc test nhanh)
-    setTimeout(() => {
+      console.warn('Lỗi kết nối máy chủ backend:', err);
       setIsLoading(false);
-      const lower = cleanInput.toLowerCase();
-      let fallbackRole: UserRole = 'customer';
-      let defaultName = 'Khách hàng';
-
-      if (lower.includes('admin') || lower === 'quanly' || lower === 'boss') {
-        fallbackRole = 'admin';
-        defaultName = 'System Administrator';
-      } else if (
-        lower.includes('agent') || 
-        lower.includes('staff') || 
-        lower.includes('tuvan') ||
-        lower.includes('cskh')
-      ) {
-        fallbackRole = 'agent';
-        defaultName = 'Trần Tư Vấn (CSKH)';
-      } else {
-        fallbackRole = 'customer';
-        defaultName = cleanInput.includes('@') ? cleanInput.split('@')[0] : (cleanInput || 'Khách hàng');
-      }
-
-      onLoginSuccess?.(fallbackRole, {
-        email: cleanInput,
-        fullName: defaultName
-      });
-    }, 400);
+      setErrorMessage('Không thể kết nối đến máy chủ backend (Port 8080). Vui lòng đảm bảo backend đang chạy.');
+    }
   };
 
   // =========================================================================
@@ -295,10 +278,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         setIsLoading(false);
         setSuccessMessage('Xác thực OTP thành công! Đang đăng nhập vào cổng khách hàng...');
         setTimeout(() => {
-          onLoginSuccess?.('customer', {
-            email: data.user?.email || regEmail,
-            fullName: data.user?.full_name || regFullName
-          });
+          onLoginSuccess?.(
+            'customer',
+            {
+              email: data.user?.email || regEmail,
+              fullName: data.user?.full_name || regFullName,
+            },
+            data.access_token,
+            true
+          );
         }, 800);
         return;
       } else {
@@ -308,17 +296,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       }
     } catch (err) {
       console.warn('Lỗi kết nối backend:', err);
-      // Fallback demo
-      setTimeout(() => {
-        setIsLoading(false);
-        setSuccessMessage('Đăng ký tài khoản thành công! Đang chuyển hướng...');
-        setTimeout(() => {
-          onLoginSuccess?.('customer', {
-            email: regEmail,
-            fullName: regFullName
-          });
-        }, 700);
-      }, 500);
+      setIsLoading(false);
+      setErrorMessage('Không thể kết nối đến máy chủ backend (Port 8080). Vui lòng đảm bảo backend đang chạy.');
     }
   };
 

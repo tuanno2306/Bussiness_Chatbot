@@ -52,6 +52,8 @@ class AuthResponse(BaseModel):
     success: bool
     message: str
     user: Optional[UserResponse] = None
+    access_token: Optional[str] = None
+    token_type: str = "bearer"
 
 
 class UpdateSalaryRequest(BaseModel):
@@ -92,13 +94,13 @@ class TransactionResponse(BaseModel):
 
 
 class ConversationCreateRequest(BaseModel):
-    customer_email: str = Field(..., min_length=2, max_length=255)
+    customer_email: Optional[str] = Field(default=None, max_length=255)
     customer_name: Optional[str] = Field(default="Khách hàng", max_length=100)
     title: Optional[str] = Field(default="Cuộc trò chuyện mới", max_length=255)
 
 
 class EscalateConversationRequest(BaseModel):
-    customer_email: str = Field(..., min_length=2, max_length=255)
+    customer_email: Optional[str] = Field(default=None, max_length=255)
     target: Literal["staff"] = Field(default="staff", description="Khách hàng chỉ được gửi yêu cầu lên Nhân viên Tư vấn (staff)")
     reason: Optional[str] = Field(default="", max_length=1000)
     message_id: Optional[uuid.UUID] = Field(default=None, description="ID tin nhắn AI bị đánh dấu chưa rõ")

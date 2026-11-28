@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { UserRole } from '../types';
+import { authFetch } from '../utils/authStorage';
 
 interface ConversationRow {
   id: string;
@@ -79,7 +80,7 @@ const formatHandlerName = (role: UserRole, rawName?: string): string => {
 };
 
 const API_BASE = 'http://localhost:8080/api/v1/admin/conversations';
-const API_MANAGERS = 'http://localhost:8080/api/v1/admin/managers';
+const API_MANAGERS = 'http://localhost:8080/api/v1/admin/conversations/managers';
 
 const formatVND = (val: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
@@ -146,7 +147,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
 
   const fetchManagers = async () => {
     try {
-      const res = await fetch(API_MANAGERS);
+      const res = await authFetch(API_MANAGERS);
       if (!res.ok) return;
       const list: ManagerOption[] = await res.json();
       const activeList = list.filter((m) => m.is_active);
@@ -169,7 +170,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
       if (userRole === 'admin' && currentUserEmail) {
         params.set('manager_email', currentUserEmail);
       }
-      const res = await fetch(`${API_BASE}?${params.toString()}`);
+      const res = await authFetch(`${API_BASE}?${params.toString()}`);
       if (res.ok) {
         setConversations(await res.json());
       }
@@ -183,8 +184,8 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
   const fetchConversationDetails = async (convId: string) => {
     try {
       const [msgRes, ordRes] = await Promise.all([
-        fetch(`${API_BASE}/${convId}/messages`),
-        fetch(`${API_BASE}/${convId}/orders`),
+        authFetch(`${API_BASE}/${convId}/messages`),
+        authFetch(`${API_BASE}/${convId}/orders`),
       ]);
       if (msgRes.ok) setMessages(await msgRes.json());
       if (ordRes.ok) setCustomerOrders(await ordRes.json());
@@ -218,7 +219,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
   };
 
   const handleTakeover = async (conv: ConversationRow) => {
-    const res = await fetch(`${API_BASE}/${conv.id}/takeover`, {
+    const res = await authFetch(`${API_BASE}/${conv.id}/takeover`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handler_name: displayHandlerName }),
@@ -253,7 +254,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
     setEscalatingToManager(true);
     setEscalateError(null);
     try {
-      const res = await fetch(`${API_BASE}/${escalateModalConv.id}/escalate-manager`, {
+      const res = await authFetch(`${API_BASE}/${escalateModalConv.id}/escalate-manager`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -286,7 +287,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
     if (!selectedConv) return;
     setUpdatingOrder(orderCode);
     try {
-      const res = await fetch(`${API_BASE}/${selectedConv.id}/orders/${encodeURIComponent(orderCode)}/status`, {
+      const res = await authFetch(`${API_BASE}/${selectedConv.id}/orders/${encodeURIComponent(orderCode)}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -321,7 +322,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
     if (!selectedConv || !replyText.trim()) return;
     setSendingReply(true);
     try {
-      const res = await fetch(`${API_BASE}/${selectedConv.id}/reply`, {
+      const res = await authFetch(`${API_BASE}/${selectedConv.id}/reply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -344,7 +345,7 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
 
   const handleResolve = async () => {
     if (!selectedConv) return;
-    const res = await fetch(`${API_BASE}/${selectedConv.id}/resolve`, { method: 'POST' });
+    const res = await authFetch(`${API_BASE}/${selectedConv.id}/resolve`, { method: 'POST' });
     if (res.ok) {
       const data = await res.json();
       setSelectedConv(data.conversation);

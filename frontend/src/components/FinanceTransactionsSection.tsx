@@ -9,6 +9,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { authFetch } from '../utils/authStorage';
 
 interface PersonSalary {
   id: string;
@@ -81,7 +82,7 @@ export const FinanceTransactionsSection: React.FC = () => {
   const fetchTransactions = useCallback(async (q: string, status: string) => {
     setSearchingTx(true);
     try {
-      const txRes = await fetch(buildTransactionsUrl(q, status));
+      const txRes = await authFetch(buildTransactionsUrl(q, status));
       if (txRes.ok) {
         const txData = await txRes.json();
         setTransactions(txData.transactions || []);
@@ -98,9 +99,9 @@ export const FinanceTransactionsSection: React.FC = () => {
     setLoading(true);
     try {
       const [mgrRes, staffRes, txRes] = await Promise.all([
-        fetch(`${API_ADMIN}/managers`),
-        fetch(`${API_ADMIN}/staff`),
-        fetch(buildTransactionsUrl(searchQuery, statusFilter)),
+        authFetch(`${API_ADMIN}/managers`),
+        authFetch(`${API_ADMIN}/staff`),
+        authFetch(buildTransactionsUrl(searchQuery, statusFilter)),
       ]);
       if (mgrRes.ok) setManagers(await mgrRes.json());
       if (staffRes.ok) setStaff(await staffRes.json());
@@ -139,7 +140,7 @@ export const FinanceTransactionsSection: React.FC = () => {
       ? `${API_ADMIN}/managers/${person.id}/salary`
       : `${API_ADMIN}/staff/${person.id}/salary`;
 
-    const res = await fetch(endpoint, {
+    const res = await authFetch(endpoint, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ salary: parsed }),

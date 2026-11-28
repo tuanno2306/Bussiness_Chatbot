@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { authFetch } from '../utils/authStorage';
 import {
   Bot,
   Send,
@@ -103,7 +104,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
   const fetchConversations = async () => {
     if (!customerEmail) return;
     try {
-      const res = await fetch(`${API_CONVERSATIONS}?customer_email=${encodeURIComponent(customerEmail)}`);
+      const res = await authFetch(`${API_CONVERSATIONS}?customer_email=${encodeURIComponent(customerEmail)}`);
       if (res.ok) {
         const data: ConversationSummary[] = await res.json();
         setConversations(data);
@@ -123,7 +124,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     if (status) setActiveConvStatus(status);
     setShowMobileHistory(false);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${API_CONVERSATIONS}/${convId}/messages?customer_email=${encodeURIComponent(customerEmail)}`
       );
       if (res.ok) {
@@ -200,7 +201,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     setMessages((prev) => [...prev, initialBotMsg]);
 
     try {
-      const response = await fetch(API_CHAT_STREAM, {
+      const response = await authFetch(API_CHAT_STREAM, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -293,7 +294,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     try {
       let targetConvId = activeConvId;
       if (!targetConvId) {
-        const createRes = await fetch(API_CONVERSATIONS, {
+        const createRes = await authFetch(API_CONVERSATIONS, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -311,7 +312,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
 
       if (!targetConvId) throw new Error('Không thể khởi tạo phiên hỗ trợ');
 
-      const res = await fetch(`${API_CONVERSATIONS}/${targetConvId}/escalate`, {
+      const res = await authFetch(`${API_CONVERSATIONS}/${targetConvId}/escalate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

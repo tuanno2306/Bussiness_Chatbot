@@ -35,6 +35,7 @@ import { ConversationItem, UserRole } from '../types';
 import { PolicyManagerSection } from './PolicyManagerSection';
 import { FinanceTransactionsSection } from './FinanceTransactionsSection';
 import { LiveTriagePanel } from './LiveTriagePanel';
+import { authFetch } from '../utils/authStorage';
 
 interface DashboardPageProps {
   userRole?: UserRole;
@@ -137,8 +138,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   // Fetch staff list from backend if user is admin
   useEffect(() => {
     if (userRole === 'admin') {
-      fetch('http://localhost:8080/api/v1/admin/staff')
-        .then(res => res.json())
+      authFetch('http://localhost:8080/api/v1/admin/staff')
+        .then(res => (res.ok ? res.json() : []))
         .then(data => {
           if (Array.isArray(data) && data.length > 0) {
             setStaffList(data.map((u: any) => ({
@@ -172,7 +173,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setIsTyping(true);
 
     try {
-      const res = await fetch('http://localhost:8080/api/v1/chat/stream', {
+      const res = await authFetch('http://localhost:8080/api/v1/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -225,7 +226,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setStaffAlert(null);
 
     try {
-      const res = await fetch('http://localhost:8080/api/v1/admin/staff', {
+      const res = await authFetch('http://localhost:8080/api/v1/admin/staff', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -286,7 +287,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const handleToggleStaffStatus = async (id: string, currentStatus: boolean, name: string) => {
     try {
-      await fetch(`http://localhost:8080/api/v1/admin/staff/${id}/toggle-status`, {
+      await authFetch(`http://localhost:8080/api/v1/admin/staff/${id}/toggle-status`, {
         method: 'PATCH'
       });
     } catch (e) {

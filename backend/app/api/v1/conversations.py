@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from backend.app.core.auth_deps import PrincipalType, require_roles
 from backend.app.core.database import get_db
 from backend.app.models.db import ChatMessage, Conversation, Manager, Transaction, User
 from backend.app.models.schemas import (
@@ -23,21 +24,20 @@ from backend.app.services.conversation_service import (
     serialize_conversation,
 )
 
-customer_router = APIRouter(prefix="/conversations", tags=["Customer Chat History & Escalation"])
-admin_router = APIRouter(prefix="/admin/conversations", tags=["Staff & Manager HITL Conversations"])
+customer_router = APIRouter(
+    prefix="/conversations",
+    tags=["Customer Chat History & Escalation"],
+    dependencies=[Depends(require_roles("customer"))],
+)
+admin_router = APIRouter(
+    prefix="/admin/conversations",
+    tags=["Staff & Manager HITL Conversations"],
+    dependencies=[Depends(require_roles("admin", "agent"))],
+)
 
 
 class TakeoverRequest(BaseModel):
     handler_name: Optional[str] = Field(default="CSKH - Nhân viên Tư vấn", max_length=100)
-
-
-def _format_handler_display_name(role: str, raw_name: Optional[str]) -> str:
-    prefix = "QL" if role == "manager" else "CSKH"
-    fallback = "Quản lý" if role == "manager" else "Nhân viên Tư vấn"
-    clean = (raw_name or fallback).strip()
-    if clean.startswith("QL - ") or clean.startswith("CSKH - "):
-        return clean
-    return f"{prefix} - {clean}"
 
 
 class OrderStatusUpdateRequest(BaseModel):
@@ -52,17 +52,69 @@ class StaffEscalateManagerRequest(BaseModel):
     manager_email: Optional[str] = Field(default=None, max_length=255)
 
 
+class ManagerOptionResponse(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: Optional[str] = None
+    is_active: bool = True
+
+    class Config:
+        from_attributes = True
+
+
+def _format_handler_display_name(role: str, raw_name: Optional[str]) -> str:
+    prefix = "QL" if role == "manager" else "CSKH"
+    fallback = "Quản lý" if role == "manager" else "Nhân viên Tư vấn"
+    clean = (raw_name or fallback).strip()
+    if clean.startswith("QL - ") or clean.startswith("CSKH - "):
+        return clean
+    return f"{prefix} - {clean}"
+
+
+def _get_customer_ownership_filter(conv: Conversation, db: Session):
+    """Tạo điều kiện lọc Transaction thuộc đúng khách hàng của phiên hội thoại."""
+    clean_email = conv.customer_email.strip().lower()
+    user = db.query(User).filter(User.email == clean_email).first()
+    if user:
+        return or_(Transaction.customer_email == clean_email, Transaction.user_id == user.id)
+    return Transaction.customer_email == clean_email
+
+
+def _get_authorized_admin_conversation(
+    conversation_id: uuid.UUID,
+    principal: PrincipalType,
+    db: Session,
+) -> Conversation:
+    """Lấy phiên hội thoại cho Nhân viên/Quản lý và chặn Quản lý truy cập ca không chuyển cho mình."""
+    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    if not conv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+
+    if principal.role == "admin":
+        is_manager_scope = conv.escalation_target == "manager" or conv.status == "escalated_manager"
+        clean_mgr = principal.email.strip().lower()
+        assigned_to_me = conv.target_manager_email is None or conv.target_manager_email == clean_mgr
+        if not is_manager_scope or not assigned_to_me:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn chỉ được phép truy cập các hội thoại được nhân viên chuyển lên cho mình.",
+            )
+
+    return conv
+
+
 # =====================================================================
 # CUSTOMER ROUTES: Lịch sử chat & Chuyển tiếp khi AI trả lời chưa rõ
 # =====================================================================
 
 @customer_router.get("", response_model=List[ConversationResponse], summary="Danh sách lịch sử chat của khách hàng")
 def list_customer_conversations(
-    customer_email: str = Query(..., min_length=2),
+    customer_email: Optional[str] = Query(None),
     limit: int = Query(30, ge=1, le=100),
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("customer")),
 ):
-    clean_email = customer_email.strip().lower()
+    clean_email = principal.email.strip().lower()
     convs = (
         db.query(Conversation)
         .filter(Conversation.customer_email == clean_email)
@@ -74,11 +126,15 @@ def list_customer_conversations(
 
 
 @customer_router.post("", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED, summary="Tạo cuộc trò chuyện mới")
-def create_customer_conversation(request: ConversationCreateRequest, db: Session = Depends(get_db)):
+def create_customer_conversation(
+    request: ConversationCreateRequest,
+    db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("customer")),
+):
     conv = get_or_create_conversation(
         db=db,
-        customer_email=request.customer_email,
-        customer_name=request.customer_name,
+        customer_email=principal.email.strip().lower(),
+        customer_name=principal.full_name or request.customer_name,
         first_message=request.title or "Cuộc trò chuyện mới",
     )
     return ConversationResponse(**serialize_conversation(conv))
@@ -87,10 +143,11 @@ def create_customer_conversation(request: ConversationCreateRequest, db: Session
 @customer_router.get("/{conversation_id}/messages", response_model=List[ChatMessageResponse], summary="Lấy lịch sử tin nhắn của phiên chat")
 def get_customer_messages(
     conversation_id: uuid.UUID,
-    customer_email: str = Query(..., min_length=2),
+    customer_email: Optional[str] = Query(None),
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("customer")),
 ):
-    clean_email = customer_email.strip().lower()
+    clean_email = principal.email.strip().lower()
     conv = (
         db.query(Conversation)
         .filter(Conversation.id == conversation_id, Conversation.customer_email == clean_email)
@@ -101,13 +158,14 @@ def get_customer_messages(
     return [ChatMessageResponse.model_validate(m) for m in conv.messages]
 
 
-@customer_router.post("/{conversation_id}/escalate", summary="Chuyển vấn đề lên Nhân viên Tư vấn hoặc Quản lý")
+@customer_router.post("/{conversation_id}/escalate", summary="Chuyển vấn đề lên Nhân viên Tư vấn")
 def escalate_conversation(
     conversation_id: uuid.UUID,
     request: EscalateConversationRequest,
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("customer")),
 ):
-    clean_email = request.customer_email.strip().lower()
+    clean_email = principal.email.strip().lower()
     conv = (
         db.query(Conversation)
         .filter(Conversation.id == conversation_id, Conversation.customer_email == clean_email)
@@ -155,32 +213,42 @@ def escalate_conversation(
 # STAFF & MANAGER ROUTES: Giám sát & Tiếp quản hỗ trợ trực tiếp (HITL)
 # =====================================================================
 
+@admin_router.get("/managers", response_model=List[ManagerOptionResponse], summary="Danh sách Quản lý đang hoạt động để chuyển tiếp ca")
+def list_active_managers_for_triage(db: Session = Depends(get_db)):
+    managers = (
+        db.query(Manager)
+        .filter(Manager.is_active.is_(True))
+        .order_by(Manager.created_at.asc())
+        .all()
+    )
+    return [ManagerOptionResponse.model_validate(m) for m in managers]
+
+
 @admin_router.get("", response_model=List[ConversationResponse], summary="Danh sách hội thoại cần giám sát / hỗ trợ (HITL)")
 def list_admin_conversations(
     filter: str = Query("all", description="all | needs_attention | escalated_manager | resolved"),
-    role: Optional[str] = Query(None, description="Vai trò người xem: admin | agent"),
-    manager_email: Optional[str] = Query(None, description="Email Quản lý đang đăng nhập để chỉ hiện ca được chuyển cho mình"),
+    role: Optional[str] = Query(None, description="Bỏ qua: luôn lấy theo JWT của người đăng nhập"),
+    manager_email: Optional[str] = Query(None, description="Bỏ qua: luôn lấy theo JWT khi là admin"),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
 ):
     query = db.query(Conversation)
 
-    if role == "admin":
-        # Giao diện Quản lý chỉ hiển thị các hội thoại đã được nhân viên chuyển lên cho mình
+    if principal.role == "admin":
+        # Quản lý chỉ được xem các hội thoại do nhân viên chuyển lên cho chính mình
+        clean_mgr = principal.email.strip().lower()
         query = query.filter(
             or_(
                 Conversation.escalation_target == "manager",
                 Conversation.status == "escalated_manager",
             )
-        )
-        if manager_email and manager_email.strip():
-            clean_mgr = manager_email.strip().lower()
-            query = query.filter(
-                or_(
-                    Conversation.target_manager_email == clean_mgr,
-                    Conversation.target_manager_email.is_(None),
-                )
+        ).filter(
+            or_(
+                Conversation.target_manager_email == clean_mgr,
+                Conversation.target_manager_email.is_(None),
             )
+        )
         if filter in ("needs_attention", "escalated_manager"):
             query = query.filter(Conversation.status.in_(["escalated_manager", "in_progress"]))
         elif filter == "resolved":
@@ -203,10 +271,12 @@ def list_admin_conversations(
 
 
 @admin_router.get("/{conversation_id}/messages", response_model=List[ChatMessageResponse], summary="Xem lịch sử chi tiết phiên chat")
-def get_admin_conversation_messages(conversation_id: uuid.UUID, db: Session = Depends(get_db)):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+def get_admin_conversation_messages(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
+):
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
     return [ChatMessageResponse.model_validate(m) for m in conv.messages]
 
 
@@ -215,13 +285,17 @@ def takeover_conversation(
     conversation_id: uuid.UUID,
     request: TakeoverRequest,
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
 ):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
+    handler_role = "manager" if principal.role == "admin" else "agent"
+    formatted_name = _format_handler_display_name(
+        handler_role,
+        principal.full_name or principal.email or request.handler_name,
+    )
 
     conv.status = "in_progress"
-    conv.assigned_handler_name = request.handler_name or "Chuyên viên CSKH"
+    conv.assigned_handler_name = formatted_name
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
 
@@ -245,20 +319,23 @@ def reply_conversation(
     conversation_id: uuid.UUID,
     request: AgentReplyRequest,
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
 ):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
 
     if conv.status in ("bot_handling", "escalated_staff", "escalated_manager"):
         conv.status = "in_progress"
-    formatted_name = _format_handler_display_name(request.sender_role, request.sender_name)
+    sender_role = "manager" if principal.role == "admin" else "agent"
+    formatted_name = _format_handler_display_name(
+        sender_role,
+        principal.full_name or principal.email or request.sender_name,
+    )
     conv.assigned_handler_name = formatted_name
 
     msg = append_message(
         db,
         conv,
-        sender=request.sender_role,
+        sender=sender_role,
         sender_name=formatted_name,
         content=request.content.strip(),
     )
@@ -271,10 +348,12 @@ def reply_conversation(
 
 
 @admin_router.post("/{conversation_id}/resolve", summary="Đánh dấu phiên hỗ trợ đã hoàn tất")
-def resolve_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db)):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+def resolve_conversation(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
+):
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
 
     conv.status = "resolved"
     conv.updated_at = datetime.now(timezone.utc)
@@ -297,20 +376,15 @@ def resolve_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_d
 @admin_router.get(
     "/{conversation_id}/orders",
     response_model=List[TransactionResponse],
-    summary="Tra cứu các đơn hàng thuộc khách hàng của phiên hội thoại để nhân viên xử lý"
+    summary="Tra cứu các đơn hàng thuộc khách hàng của phiên hội thoại để nhân viên xử lý",
 )
-def get_conversation_customer_orders(conversation_id: uuid.UUID, db: Session = Depends(get_db)):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
-
-    clean_email = conv.customer_email.strip().lower()
-    user = db.query(User).filter(User.email == clean_email).first()
-    ownership_filter = (
-        or_(Transaction.customer_email == clean_email, Transaction.user_id == user.id)
-        if user
-        else (Transaction.customer_email == clean_email)
-    )
+def get_conversation_customer_orders(
+    conversation_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
+):
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
+    ownership_filter = _get_customer_ownership_filter(conv, db)
 
     orders = (
         db.query(Transaction)
@@ -323,22 +397,29 @@ def get_conversation_customer_orders(conversation_id: uuid.UUID, db: Session = D
 
 @admin_router.patch(
     "/{conversation_id}/orders/{order_code}/status",
-    summary="Nhân viên hoặc Quản lý cập nhật trạng thái đơn hàng (VD: returned -> refunded)"
+    summary="Nhân viên hoặc Quản lý cập nhật trạng thái đơn hàng thuộc khách hàng của phiên hội thoại",
 )
 def update_customer_order_status(
     conversation_id: uuid.UUID,
     order_code: str,
     request: OrderStatusUpdateRequest,
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("admin", "agent")),
 ):
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if not conv:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiên hội thoại.")
+    conv = _get_authorized_admin_conversation(conversation_id, principal, db)
+    ownership_filter = _get_customer_ownership_filter(conv, db)
 
     clean_code = order_code.strip().upper().lstrip("#")
-    tx = db.query(Transaction).filter(Transaction.order_code == clean_code).first()
+    tx = (
+        db.query(Transaction)
+        .filter(Transaction.order_code == clean_code, ownership_filter)
+        .first()
+    )
     if not tx:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy đơn #{clean_code}.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy đơn #{clean_code} thuộc khách hàng của phiên hội thoại này.",
+        )
 
     old_status = tx.status
     tx.status = request.status
@@ -358,12 +439,13 @@ def update_customer_order_status(
 
 @admin_router.post(
     "/{conversation_id}/escalate-manager",
-    summary="Nhân viên chuyển tiếp ca khó lên Quản lý (Admin) xử lý"
+    summary="Nhân viên chuyển tiếp ca khó lên Quản lý (Admin) xử lý",
 )
 def staff_escalate_to_manager(
     conversation_id: uuid.UUID,
     request: StaffEscalateManagerRequest,
     db: Session = Depends(get_db),
+    principal: PrincipalType = Depends(require_roles("agent")),
 ):
     conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
     if not conv:
@@ -390,7 +472,10 @@ def staff_escalate_to_manager(
             .first()
         )
 
-    staff_display = _format_handler_display_name("agent", request.staff_name)
+    staff_display = _format_handler_display_name(
+        "agent",
+        principal.full_name or principal.email or request.staff_name,
+    )
     mgr_display = (
         _format_handler_display_name("manager", target_mgr.full_name or target_mgr.email)
         if target_mgr

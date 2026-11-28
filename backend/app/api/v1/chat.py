@@ -6,6 +6,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from backend.app.core.auth_deps import PrincipalType, get_optional_principal, require_roles
 from backend.app.core.database import SessionLocal, get_db
 from backend.app.services.conversation_service import append_message, get_or_create_conversation
 from backend.app.services.rag_service import RAGService
@@ -28,7 +29,11 @@ class ChatStreamRequest(BaseModel):
     summary="Chatbot Streaming SSE (Server-Sent Events) với Nemotron & Milvus + Lưu lịch sử chat",
     status_code=status.HTTP_200_OK
 )
-async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db)):
+async def chat_stream(
+    request: ChatStreamRequest,
+    db: Session = Depends(get_db),
+    principal: Optional[PrincipalType] = Depends(get_optional_principal),
+):
     """
     Endpoint phản hồi hội thoại thời gian thực bằng kỹ thuật SSE:
     - Lưu phiên chat và tin nhắn vào PostgreSQL
@@ -36,10 +41,23 @@ async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db))
     - Sinh câu trả lời qua LLM (NVIDIA NIM)
     - Trả về từng token dưới dạng data: {"type":"token", "content":"..."}\n\n
     """
+    if principal is not None and principal.role == "customer":
+        conv_email = principal.email.strip().lower()
+        conv_name = principal.full_name or request.customer_name
+        lookup_email: Optional[str] = conv_email
+    elif principal is not None and principal.role in ("admin", "agent"):
+        conv_email = request.customer_email or principal.email
+        conv_name = request.customer_name or principal.full_name
+        lookup_email = None
+    else:
+        conv_email = "guest@novasport.vn"
+        conv_name = request.customer_name or "Khách vãng lai"
+        lookup_email = None
+
     conv = get_or_create_conversation(
         db=db,
-        customer_email=request.customer_email or "guest@novasport.vn",
-        customer_name=request.customer_name,
+        customer_email=conv_email,
+        customer_name=conv_name,
         conversation_id=request.conversation_id,
         first_message=request.message,
     )
@@ -71,7 +89,7 @@ async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db))
             async for chunk in rag_service.stream_chat(
                 request.message,
                 request.history,
-                customer_email=request.customer_email,
+                customer_email=lookup_email,
             ):
                 parsed = json.loads(chunk)
                 if parsed.get("type") == "token":
@@ -114,7 +132,11 @@ async def chat_stream(request: ChatStreamRequest, db: Session = Depends(get_db))
         }
     )
 
-@router.get("/stats", summary="Thống kê cơ sở dữ liệu Milvus")
+@router.get(
+    "/stats",
+    summary="Thống kê cơ sở dữ liệu Milvus",
+    dependencies=[Depends(require_roles("admin", "agent"))],
+)
 def get_kb_stats():
     """Lấy số lượng vectors hiện có trong Milvus"""
     return rag_service.milvus_service.get_stats()

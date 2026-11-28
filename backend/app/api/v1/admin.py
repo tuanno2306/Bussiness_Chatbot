@@ -3,13 +3,18 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
+from backend.app.core.auth_deps import require_roles
 from backend.app.core.database import get_db
 from backend.app.models.db import Employee, User, Manager
 from backend.app.models.schemas import UserResponse, AuthResponse, UpdateSalaryRequest
 from backend.app.services.auth_service import AuthService
 from backend.app.core.security import hash_password
 
-router = APIRouter(prefix="/admin", tags=["Admin & Staff Management"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["Admin & Staff Management"],
+    dependencies=[Depends(require_roles("admin"))],
+)
 
 class CreateStaffRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=100, description="Họ và tên nhân viên")
