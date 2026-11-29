@@ -1,9 +1,8 @@
-version: '3.5'
-
 services:
   etcd:
     container_name: milvus-etcd
     image: quay.io/coreos/etcd:v3.5.18
+    restart: unless-stopped
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
       - ETCD_AUTO_COMPACTION_RETENTION=1000
@@ -21,6 +20,7 @@ services:
   minio:
     container_name: milvus-minio
     image: elestio/minio:latest
+    restart: unless-stopped
     environment:
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin
@@ -40,6 +40,7 @@ services:
   standalone:
     container_name: milvus-standalone
     image: milvusdb/milvus:v2.4.15
+    restart: unless-stopped
     command: ["milvus", "run", "standalone"]
     security_opt:
       - seccomp:unconfined
@@ -58,18 +59,22 @@ services:
       - "19530:19530"
       - "9091:9091"
     depends_on:
-      - "etcd"
-      - "minio"
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
 
   attu:
     container_name: milvus-attu
     image: zilliz/attu:v2.4.7
+    restart: unless-stopped
     environment:
       MILVUS_URL: milvus-standalone:19530
     ports:
       - "3000:3000"
     depends_on:
-      - "standalone"
+      standalone:
+        condition: service_healthy
 
 networks:
   default:

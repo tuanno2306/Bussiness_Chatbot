@@ -1,0 +1,67 @@
+include:
+  - docker-compose.milvus.yml
+
+services:
+  postgres:
+    container_name: novasport-postgres
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-finance_app}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-novasport_secret}
+      POSTGRES_DB: ${PG_DB:-RAG_Chatbot}
+    ports:
+      - "${PG_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-finance_app} -d ${PG_DB:-RAG_Chatbot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - default
+
+  backend:
+    container_name: novasport-backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PG_HOST: postgres
+      PG_PORT: 5432
+      MILVUS_HOST: standalone
+      MILVUS_PORT: 19530
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./backend/knowledge_base:/app/backend/knowledge_base
+    depends_on:
+      postgres:
+        condition: service_healthy
+      standalone:
+        condition: service_healthy
+    networks:
+      - default
+
+  frontend:
+    container_name: novasport-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - default
+
+volumes:
+  postgres_data:

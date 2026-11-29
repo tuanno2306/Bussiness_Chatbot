@@ -4,6 +4,7 @@ from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.core.database import Base, engine
 from backend.app.api.router import api_router
+from backend.app.api.v1.ws import ws_router
 import backend.app.models.db  # noqa: F401 - ensure all ORM models are registered before create_all
 
 Base.metadata.create_all(bind=engine)
@@ -34,6 +35,7 @@ app.add_middleware(
 
 # Đăng ký các router
 app.include_router(api_router)
+app.include_router(ws_router)
 
 @app.get("/", tags=["Health Check"])
 def root():
@@ -47,7 +49,27 @@ def root():
 
 @app.get("/health", tags=["Health Check"])
 def health_check():
-    return {"status": "healthy"}
+    db_ok = True
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+
+    from backend.app.api.v1.chat import rag_service
+
+    milvus_stats = rag_service.milvus_service.get_stats()
+    milvus_ok = bool(milvus_stats.get("connected", False))
+    overall = "healthy" if (db_ok and milvus_ok) else "degraded"
+    return {
+        "status": overall,
+        "database": {"connected": db_ok},
+        "milvus": {
+            "connected": milvus_ok,
+            "exists": bool(milvus_stats.get("exists", False)),
+            "count": int(milvus_stats.get("count", 0) or 0),
+        },
+    }
 
 if __name__ == "__main__":
     import uvicorn

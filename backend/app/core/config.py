@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     HYBRID_CANDIDATE_K: int = 20
     HYBRID_RRF_K: int = 60
 
+    # Rate Limiting (chống spam NVIDIA NIM & SMTP)
+    CHAT_RATE_LIMIT_PER_MINUTE: int = 30
+    OTP_RATE_LIMIT_PER_MINUTE: int = 5
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

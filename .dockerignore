@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+*.pyo
+.env
+.env.local
+backend/data/volumes
+frontend/node_modules
+frontend/dist
+file_md
+.agents
+.agent

@@ -24,6 +24,7 @@ from backend.app.services.conversation_service import (
     get_or_create_conversation,
     serialize_conversation,
 )
+from backend.app.services.ws_manager import ws_manager
 
 customer_router = APIRouter(
     prefix="/conversations",
@@ -79,6 +80,45 @@ def _get_customer_ownership_filter(conv: Conversation, db: Session):
     if user:
         return or_(Transaction.customer_email == clean_email, Transaction.user_id == user.id)
     return Transaction.customer_email == clean_email
+
+
+def _broadcast_conv_event(
+    conv: Conversation,
+    *,
+    event_type: str,
+    message: Optional[ChatMessage] = None,
+    triage_event_type: Optional[str] = None,
+    extra: Optional[dict] = None,
+) -> None:
+    """Phát sự kiện WebSocket realtime cho phiên hội thoại và bảng điều phối CSKH/Quản lý."""
+    conv_id_str = str(conv.id)
+    if not ws_manager.has_active_subscribers(conv_id_str):
+        return
+
+    conv_data = ConversationResponse(**serialize_conversation(conv)).model_dump(mode="json")
+    msg_data = ChatMessageResponse.model_validate(message).model_dump(mode="json") if message else None
+
+    conv_payload = {
+        "type": event_type,
+        "conversation_id": conv_id_str,
+        "conversation": conv_data,
+        "message": msg_data,
+    }
+    if extra:
+        conv_payload.update(extra)
+
+    triage_payload = dict(conv_payload)
+    if triage_event_type:
+        triage_payload["type"] = triage_event_type
+
+    ws_manager.notify_from_thread(
+        conversation_id=conv_id_str,
+        conversation_payload=conv_payload,
+        triage_payload=triage_payload,
+        escalation_target=conv.escalation_target,
+        conv_status=conv.status,
+        target_manager_email=conv.target_manager_email,
+    )
 
 
 def _get_authorized_admin_conversation(
@@ -201,6 +241,12 @@ def escalate_conversation(
     )
     sys_msg = append_message(db, conv, sender="system", content=notice, sender_name="Hệ thống CSKH")
     db.refresh(conv)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="conversation_escalated_staff",
+        message=sys_msg,
+    )
 
     return {
         "success": True,
@@ -351,6 +397,12 @@ def takeover_conversation(
         content=f"{conv.assigned_handler_name} đã tiếp nhận phiên hỗ trợ và sẽ phản hồi Quý khách ngay ạ.",
     )
     db.refresh(conv)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="conversation_updated",
+        message=sys_msg,
+    )
     return {
         "success": True,
         "conversation": ConversationResponse(**serialize_conversation(conv)),
@@ -384,6 +436,12 @@ def reply_conversation(
         content=request.content.strip(),
     )
     db.refresh(conv)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="new_message",
+        message=msg,
+    )
     return {
         "success": True,
         "message": ChatMessageResponse.model_validate(msg),
@@ -410,6 +468,12 @@ def resolve_conversation(
         content="Phiên hỗ trợ đã được chuyên viên đánh dấu hoàn tất. Nếu cần hỗ trợ thêm, Quý khách có thể tiếp tục đặt câu hỏi ạ!",
     )
     db.refresh(conv)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="conversation_updated",
+        message=sys_msg,
+    )
     return {
         "success": True,
         "conversation": ConversationResponse(**serialize_conversation(conv)),
@@ -471,14 +535,23 @@ def update_customer_order_status(
     db.refresh(tx)
 
     note_text = f" ({request.note.strip()})" if request.note and request.note.strip() else ""
-    append_message(
+    sys_msg = append_message(
         db,
         conv,
         sender="system",
         sender_name="Hệ thống CSKH",
         content=f"Chuyên viên đã cập nhật trạng thái đơn #{tx.order_code} từ '{old_status}' sang '{tx.status}'{note_text}.",
     )
-    return {"success": True, "order": TransactionResponse.model_validate(tx)}
+    db.refresh(conv)
+    order_payload = TransactionResponse.model_validate(tx)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="order_updated",
+        message=sys_msg,
+        extra={"order": order_payload.model_dump(mode="json")},
+    )
+    return {"success": True, "order": order_payload}
 
 
 @admin_router.post(
@@ -545,6 +618,18 @@ def staff_escalate_to_manager(
         content=f"{staff_display} đã chuyển tiếp yêu cầu này lên {target_label}: {conv.escalation_reason}",
     )
     db.refresh(conv)
+    _broadcast_conv_event(
+        conv,
+        event_type="new_message",
+        triage_event_type="conversation_escalated_manager",
+        message=sys_msg,
+        extra={
+            "escalated_by_name": conv.escalated_by_name,
+            "target_manager_email": conv.target_manager_email,
+            "target_manager_name": conv.target_manager_name,
+            "escalation_reason": conv.escalation_reason,
+        },
+    )
     return {
         "success": True,
         "message": f"Đã chuyển tiếp phiên chat lên {mgr_display}!",

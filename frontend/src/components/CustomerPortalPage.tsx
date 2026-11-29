@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { authFetch } from '../utils/authStorage';
-import { apiUrl } from '../config/api';
+import { authFetch, getAccessToken } from '../utils/authStorage';
+import { apiUrl, wsUrl } from '../config/api';
 import {
   Bot,
   Send,
@@ -17,6 +17,7 @@ import {
   Plus,
   AlertTriangle,
   ShieldAlert,
+  Wifi,
   X,
   MessageSquare,
 } from 'lucide-react';
@@ -86,6 +87,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
   const [messages, setMessages] = useState<Message[]>([createWelcomeMsg()]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
 
   // Escalation Modal state
   const [escalateModalOpen, setEscalateModalOpen] = useState(false);
@@ -94,6 +96,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
   const [escalating, setEscalating] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isStreamingRef = useRef(false);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -157,14 +160,146 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     fetchConversations();
   }, [customerEmail]);
 
-  // Tự động đồng bộ tin nhắn mới khi đang chờ hoặc đang có Nhân viên/Quản lý hỗ trợ
+  // Kết nối WebSocket realtime theo phiên hội thoại đang mở
+  useEffect(() => {
+    if (!activeConvId) {
+      setWsConnected(false);
+      return;
+    }
+
+    const token = getAccessToken();
+    if (!token) {
+      setWsConnected(false);
+      return;
+    }
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let closedByClient = false;
+    let retryDelayMs = 1500;
+
+    const connect = () => {
+      if (closedByClient) return;
+      const url = wsUrl(
+        `/ws/conversations/${encodeURIComponent(activeConvId)}?token=${encodeURIComponent(token)}`
+      );
+      socket = new WebSocket(url);
+
+      socket.onopen = () => {
+        retryDelayMs = 1500;
+        setWsConnected(true);
+        pingTimer = window.setInterval(() => {
+          if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send('ping');
+          }
+        }, 25000);
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'connected' || payload.type === 'pong') return;
+
+          if (payload.conversation) {
+            const updatedConv = payload.conversation;
+            if (updatedConv.status) {
+              setActiveConvStatus(updatedConv.status);
+            }
+            setConversations((prev) => {
+              const summary: ConversationSummary = {
+                id: updatedConv.id,
+                title: updatedConv.title,
+                status: updatedConv.status,
+                escalation_target: updatedConv.escalation_target,
+                updated_at: updatedConv.updated_at,
+                message_count: updatedConv.message_count,
+              };
+              return [summary, ...prev.filter((c) => c.id !== updatedConv.id)];
+            });
+          }
+
+          const incoming = payload.message;
+          if (!incoming || !incoming.id) return;
+
+          // Tránh trùng lặp khi chính tab này đang nhận SSE stream bot/handoff
+          if (isStreamingRef.current && (incoming.sender === 'bot' || incoming.sender === 'system')) {
+            return;
+          }
+
+          setMessages((prev) => {
+            if (prev.some((m) => m.dbId === incoming.id || m.id === incoming.id)) {
+              return prev;
+            }
+
+            // Nếu là tin nhắn user optimistic vừa gửi từ tab hiện tại thì chỉ gắn dbId
+            if (incoming.sender === 'user') {
+              const optimisticIdx = [...prev]
+                .reverse()
+                .findIndex((m) => m.sender === 'user' && !m.dbId && m.text === incoming.content);
+              if (optimisticIdx !== -1) {
+                const realIdx = prev.length - 1 - optimisticIdx;
+                return prev.map((m, idx) => (idx === realIdx ? { ...m, dbId: incoming.id } : m));
+              }
+            }
+
+            const mapped: Message = {
+              id: incoming.id,
+              dbId: incoming.id,
+              sender: incoming.sender,
+              senderName: incoming.sender_name || undefined,
+              text: incoming.content,
+              isUnclearFlagged: Boolean(incoming.is_unclear_flagged),
+              feedback: incoming.feedback || null,
+              timestamp: new Date(incoming.created_at).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            };
+            return [...prev, mapped];
+          });
+        } catch {
+          // bỏ qua gói tin JSON lỗi
+        }
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+
+      socket.onclose = () => {
+        setWsConnected(false);
+        if (pingTimer) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (closedByClient) return;
+        reconnectTimer = window.setTimeout(() => {
+          retryDelayMs = Math.min(retryDelayMs * 2, 10000);
+          connect();
+        }, retryDelayMs);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByClient = true;
+      setWsConnected(false);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pingTimer) window.clearInterval(pingTimer);
+      socket?.close();
+    };
+  }, [activeConvId]);
+
+  // Fallback polling chậm (30s) đề phòng mạng rớt gói WebSocket khi đang có CSKH/Quản lý hỗ trợ
   useEffect(() => {
     if (!activeConvId) return;
     if (!['escalated_staff', 'escalated_manager', 'in_progress'].includes(activeConvStatus)) return;
     const timer = setInterval(() => {
       loadConversationMessages(activeConvId);
       fetchConversations();
-    }, 4000);
+    }, 30000);
     return () => clearInterval(timer);
   }, [activeConvId, activeConvStatus]);
 
@@ -202,6 +337,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     };
 
     setMessages((prev) => [...prev, initialBotMsg]);
+    isStreamingRef.current = true;
 
     try {
       const response = await authFetch(API_CHAT_STREAM, {
@@ -267,10 +403,12 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
       }
 
       setIsTyping(false);
+      isStreamingRef.current = false;
       await fetchConversations();
     } catch (err) {
       console.warn('Lỗi kết nối SSE backend:', err);
       setIsTyping(false);
+      isStreamingRef.current = false;
       setMessages((prev) =>
         prev.map((m) =>
           m.id === botMsgId
@@ -505,6 +643,15 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
                 {activeConvId && (
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${activeBadge.cls}`}>
                     {activeBadge.label}
+                  </span>
+                )}
+                {activeConvId && wsConnected && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    title="Đang kết nối WebSocket thời gian thực"
+                  >
+                    <Wifi className="w-3 h-3" />
+                    <span>Trực tiếp</span>
                   </span>
                 )}
               </div>

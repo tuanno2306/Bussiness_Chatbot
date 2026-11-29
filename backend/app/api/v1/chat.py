@@ -7,9 +7,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.core.auth_deps import PrincipalType, get_optional_principal, require_roles
+from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal, get_db
-from backend.app.services.conversation_service import append_message, get_or_create_conversation
+from backend.app.core.rate_limiter import rate_limit
+from backend.app.models.schemas import ChatMessageResponse, ConversationResponse
+from backend.app.services.conversation_service import (
+    append_message,
+    get_or_create_conversation,
+    serialize_conversation,
+)
 from backend.app.services.rag_service import RAGService
+from backend.app.services.ws_manager import ws_manager
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/chat", tags=["RAG Chatbot"])
@@ -27,7 +35,17 @@ class ChatStreamRequest(BaseModel):
 @router.post(
     "/stream",
     summary="Chatbot Streaming SSE (Server-Sent Events) với Nemotron & Milvus + Lưu lịch sử chat",
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="chat_stream",
+                max_requests=lambda: settings.CHAT_RATE_LIMIT_PER_MINUTE,
+                window_seconds=60,
+                detail_message="Bạn đang gửi tin nhắn quá nhanh cho trợ lý AI.",
+            )
+        )
+    ],
 )
 async def chat_stream(
     request: ChatStreamRequest,
@@ -61,7 +79,25 @@ async def chat_stream(
         conversation_id=request.conversation_id,
         first_message=request.message,
     )
-    append_message(db, conv, sender="user", content=request.message, sender_name=conv.customer_name)
+    user_msg = append_message(db, conv, sender="user", content=request.message, sender_name=conv.customer_name)
+    db.refresh(conv)
+
+    conv_id_str = str(conv.id)
+    if ws_manager.has_active_subscribers(conv_id_str):
+        user_payload = {
+            "type": "new_message",
+            "conversation_id": conv_id_str,
+            "conversation": ConversationResponse(**serialize_conversation(conv)).model_dump(mode="json"),
+            "message": ChatMessageResponse.model_validate(user_msg).model_dump(mode="json"),
+        }
+        await ws_manager.broadcast_all(
+            conversation_id=conv_id_str,
+            conversation_payload=user_payload,
+            triage_payload=user_payload,
+            escalation_target=conv.escalation_target,
+            conv_status=conv.status,
+            target_manager_email=conv.target_manager_email,
+        )
 
     # Nếu phiên chat đang được Nhân viên/Quản lý tiếp quản hoặc chờ Quản lý xử lý, không để AI trả lời đè
     if conv.status in ("in_progress", "escalated_manager"):
@@ -73,6 +109,22 @@ async def chat_stream(
                 handler = conv.assigned_handler_name or "Chuyên viên CSKH"
                 notice = f"Tin nhắn của Quý khách đã được chuyển trực tiếp tới {handler}. Vui lòng đợi phản hồi trong giây lát ạ."
             sys_msg = append_message(db, conv, sender="system", content=notice, sender_name="Hệ thống CSKH")
+            db.refresh(conv)
+            if ws_manager.has_active_subscribers(conv_id_str):
+                sys_payload = {
+                    "type": "new_message",
+                    "conversation_id": conv_id_str,
+                    "conversation": ConversationResponse(**serialize_conversation(conv)).model_dump(mode="json"),
+                    "message": ChatMessageResponse.model_validate(sys_msg).model_dump(mode="json"),
+                }
+                await ws_manager.broadcast_all(
+                    conversation_id=conv_id_str,
+                    conversation_payload=sys_payload,
+                    triage_payload=sys_payload,
+                    escalation_target=conv.escalation_target,
+                    conv_status=conv.status,
+                    target_manager_email=conv.target_manager_email,
+                )
             yield f"data: {json.dumps({'type': 'token', 'content': notice}, ensure_ascii=False)}\n\n"
             yield f"data: {json.dumps({'type': 'done', 'sources': ['HITL'], 'confidence': 1.0, 'conversation_id': str(conv.id), 'message_id': str(sys_msg.id)}, ensure_ascii=False)}\n\n"
 
@@ -105,6 +157,8 @@ async def chat_stream(
 
         full_bot_text = "".join(bot_reply_parts).strip() or "Dạ em đã ghi nhận câu hỏi của Quý khách ạ."
         save_db = SessionLocal()
+        bot_ws_payload = None
+        bot_ws_meta = None
         try:
             conv_in_db = save_db.query(type(conv)).filter_by(id=conv.id).first()
             if conv_in_db:
@@ -116,10 +170,33 @@ async def chat_stream(
                     content=full_bot_text,
                     confidence=float(done_data.get("confidence", 0.0) or 0.0),
                 )
+                save_db.refresh(conv_in_db)
                 done_data["conversation_id"] = str(conv.id)
                 done_data["message_id"] = str(bot_msg.id)
+                if ws_manager.has_active_subscribers(conv_id_str):
+                    bot_ws_payload = {
+                        "type": "new_message",
+                        "conversation_id": conv_id_str,
+                        "conversation": ConversationResponse(**serialize_conversation(conv_in_db)).model_dump(mode="json"),
+                        "message": ChatMessageResponse.model_validate(bot_msg).model_dump(mode="json"),
+                    }
+                    bot_ws_meta = (
+                        conv_in_db.escalation_target,
+                        conv_in_db.status,
+                        conv_in_db.target_manager_email,
+                    )
         finally:
             save_db.close()
+
+        if bot_ws_payload and bot_ws_meta:
+            await ws_manager.broadcast_all(
+                conversation_id=conv_id_str,
+                conversation_payload=bot_ws_payload,
+                triage_payload=bot_ws_payload,
+                escalation_target=bot_ws_meta[0],
+                conv_status=bot_ws_meta[1],
+                target_manager_email=bot_ws_meta[2],
+            )
         yield f"data: {json.dumps(done_data, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(

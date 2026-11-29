@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.auth_deps import PrincipalType, get_current_principal
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.rate_limiter import rate_limit
 from backend.app.core.security import create_access_token
 from backend.app.models.schemas import (
     AuthResponse,
@@ -43,6 +45,16 @@ def _build_auth_response(account: PrincipalType, message: str) -> AuthResponse:
     response_model=SendOtpResponse,
     status_code=status.HTTP_200_OK,
     summary="Gửi mã OTP xác thực qua Email trước khi đăng ký",
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="auth_send_otp",
+                max_requests=lambda: settings.OTP_RATE_LIMIT_PER_MINUTE,
+                window_seconds=60,
+                detail_message="Bạn đã yêu cầu gửi OTP quá số lần cho phép.",
+            )
+        )
+    ],
 )
 def send_otp(request: SendOtpRequest, db: Session = Depends(get_db)):
     """

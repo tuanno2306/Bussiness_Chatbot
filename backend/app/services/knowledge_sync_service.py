@@ -145,17 +145,27 @@ class KnowledgeSyncService:
         }
 
     def save_and_sync_policy(self, filename: str, content: str, create_only: bool = False) -> Dict:
-        """Lưu nội dung policy mới/cập nhật và đồng bộ vào Milvus."""
+        """Lưu nội dung policy mới/cập nhật và đồng bộ vào Milvus (tự rollback file nếu Milvus lỗi)."""
         if not content or not content.strip():
             raise ValueError("Nội dung policy không được để trống.")
 
         filepath = self._resolve_policy_path(filename)
         with self._sync_lock:
-            if create_only and filepath.exists():
+            existed_before = filepath.exists()
+            if create_only and existed_before:
                 raise FileExistsError(f"Policy '{filepath.name}' đã tồn tại.")
 
+            previous_content = filepath.read_text(encoding="utf-8") if existed_before else None
             filepath.write_text(content, encoding="utf-8")
-            sync_info = self._sync_all_to_milvus(changed_filename=filepath.name)
+            try:
+                sync_info = self._sync_all_to_milvus(changed_filename=filepath.name)
+            except Exception:
+                # Hoàn tác file trên đĩa để tránh lệch trạng thái giữa filesystem và Vector DB
+                if existed_before and previous_content is not None:
+                    filepath.write_text(previous_content, encoding="utf-8")
+                elif filepath.exists():
+                    filepath.unlink()
+                raise
 
         return {
             "filename": filepath.name,
@@ -164,13 +174,18 @@ class KnowledgeSyncService:
         }
 
     def delete_and_sync_policy(self, filename: str) -> Dict:
-        """Xóa file policy và đồng bộ lại Milvus + BM25 vocab."""
+        """Xóa file policy và đồng bộ lại Milvus + BM25 vocab (tự khôi phục file nếu Milvus lỗi)."""
         filepath = self._resolve_policy_path(filename)
         with self._sync_lock:
             if not filepath.exists():
                 raise FileNotFoundError(f"Không tìm thấy policy '{filename}'.")
+            previous_content = filepath.read_text(encoding="utf-8")
             filepath.unlink()
-            sync_info = self._sync_all_to_milvus(changed_filename=None)
+            try:
+                sync_info = self._sync_all_to_milvus(changed_filename=None)
+            except Exception:
+                filepath.write_text(previous_content, encoding="utf-8")
+                raise
 
         return {
             "deleted_filename": filepath.name,

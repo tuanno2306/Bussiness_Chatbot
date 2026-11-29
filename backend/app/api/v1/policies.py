@@ -39,6 +39,8 @@ def list_policies():
         "vector_db": {
             "collection": stats.get("name", "novasport_knowledge"),
             "exists": stats.get("exists", False),
+            "connected": stats.get("connected", False),
+            "count": stats.get("count", 0),
             "sparse_vocab_size": len(rag_service.sparse_service.vocab),
             "hybrid_ready": rag_service.sparse_service.is_ready,
         },

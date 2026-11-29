@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  BellRing,
   CheckCircle2,
   MessageSquare,
   Package,
@@ -9,11 +10,13 @@ import {
   Send,
   ShieldAlert,
   UserCheck,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { UserRole } from '../types';
-import { authFetch } from '../utils/authStorage';
-import { apiUrl } from '../config/api';
+import { authFetch, getAccessToken } from '../utils/authStorage';
+import { apiUrl, wsUrl } from '../config/api';
 
 interface ConversationRow {
   id: string;
@@ -148,6 +151,19 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
   const [escalateError, setEscalateError] = useState<string | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
 
+  // WebSocket realtime state
+  const [wsStatus, setWsStatus] = useState<'connected' | 'reconnecting' | 'offline'>('offline');
+  const [realtimeAlert, setRealtimeAlert] = useState<{
+    title: string;
+    detail: string;
+    conversation?: ConversationRow;
+  } | null>(null);
+
+  const selectedConvRef = useRef<ConversationRow | null>(null);
+  const activeFilterRef = useRef(activeFilter);
+  selectedConvRef.current = selectedConv;
+  activeFilterRef.current = activeFilter;
+
   const fetchManagers = async () => {
     try {
       const res = await authFetch(API_MANAGERS);
@@ -199,9 +215,146 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
 
   useEffect(() => {
     fetchConversations();
-    const timer = setInterval(fetchConversations, 5000);
+    // Fallback polling chậm (30s) vì đã có WebSocket realtime đẩy trực tiếp
+    const timer = setInterval(fetchConversations, 30000);
     return () => clearInterval(timer);
   }, [activeFilter, userRole, currentUserEmail]);
+
+  // Kết nối WebSocket Realtime cho bảng điều phối CSKH / Quản lý
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) {
+      setWsStatus('offline');
+      return;
+    }
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let closedByClient = false;
+    let retryDelayMs = 1500;
+
+    const matchesCurrentFilter = (conv: ConversationRow): boolean => {
+      const f = activeFilterRef.current;
+      if (userRole === 'admin') {
+        if (f === 'escalated_manager') {
+          return conv.status === 'escalated_manager' || conv.status === 'in_progress';
+        }
+        if (f === 'resolved') return conv.status === 'resolved';
+        return true;
+      }
+      if (f === 'needs_attention') {
+        return ['escalated_staff', 'escalated_manager', 'in_progress'].includes(conv.status);
+      }
+      if (f === 'escalated_manager') {
+        return conv.escalation_target === 'manager' || conv.status === 'escalated_manager';
+      }
+      if (f === 'resolved') return conv.status === 'resolved';
+      return true;
+    };
+
+    const upsertConversation = (conv: ConversationRow) => {
+      setConversations((prev) => {
+        const filtered = prev.filter((item) => item.id !== conv.id);
+        if (!matchesCurrentFilter(conv)) {
+          return filtered;
+        }
+        return [conv, ...filtered];
+      });
+    };
+
+    const connect = () => {
+      if (closedByClient) return;
+      const url = wsUrl(`/ws/admin/triage?token=${encodeURIComponent(token)}`);
+      socket = new WebSocket(url);
+
+      socket.onopen = () => {
+        retryDelayMs = 1500;
+        setWsStatus('connected');
+        pingTimer = window.setInterval(() => {
+          if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send('ping');
+          }
+        }, 25000);
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'connected' || payload.type === 'pong') return;
+
+          const conv: ConversationRow | undefined = payload.conversation;
+          const msg: ChatMsg | undefined = payload.message;
+
+          if (conv) {
+            upsertConversation(conv);
+          }
+
+          if (payload.type === 'conversation_escalated_manager' && conv) {
+            setRealtimeAlert({
+              title:
+                userRole === 'admin'
+                  ? `Yêu cầu mới từ ${payload.escalated_by_name || 'Nhân viên CSKH'} chuyển lên cho bạn`
+                  : `${payload.escalated_by_name || 'CSKH'} đã chuyển ca lên ${payload.target_manager_name || 'Quản lý'}`,
+              detail: `${conv.customer_name}: ${payload.escalation_reason || conv.title}`,
+              conversation: conv,
+            });
+          } else if (payload.type === 'conversation_escalated_staff' && conv && userRole === 'agent') {
+            setRealtimeAlert({
+              title: `Yêu cầu hỗ trợ trực tiếp mới từ ${conv.customer_name}`,
+              detail: conv.escalation_reason || conv.title,
+              conversation: conv,
+            });
+          }
+
+          if (selectedConvRef.current && payload.conversation_id === selectedConvRef.current.id) {
+            if (conv) {
+              setSelectedConv(conv);
+            }
+            if (msg) {
+              setMessages((prev) =>
+                prev.some((existing) => existing.id === msg.id) ? prev : [...prev, msg]
+              );
+            }
+            if (payload.type === 'order_updated' && payload.order) {
+              const updatedOrder: CustomerOrder = payload.order;
+              setCustomerOrders((prev) =>
+                prev.map((o) => (o.order_code === updatedOrder.order_code ? updatedOrder : o))
+              );
+            }
+          }
+        } catch {
+          // bỏ qua gói tin JSON lỗi
+        }
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+
+      socket.onclose = () => {
+        if (pingTimer) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (closedByClient) return;
+        setWsStatus('reconnecting');
+        reconnectTimer = window.setTimeout(() => {
+          retryDelayMs = Math.min(retryDelayMs * 2, 10000);
+          connect();
+        }, retryDelayMs);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByClient = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pingTimer) window.clearInterval(pingTimer);
+      socket?.close();
+    };
+  }, [userRole, currentUserEmail]);
 
   useEffect(() => {
     if (userRole === 'agent') {
@@ -218,7 +371,8 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
   useEffect(() => {
     if (!selectedConv) return;
     fetchConversationDetails(selectedConv.id);
-    const timer = setInterval(() => fetchConversationDetails(selectedConv.id), 4000);
+    // Fallback polling chậm (30s) vì tin nhắn mới đã được đẩy qua WebSocket realtime
+    const timer = setInterval(() => fetchConversationDetails(selectedConv.id), 30000);
     return () => clearInterval(timer);
   }, [selectedConv?.id]);
 
@@ -380,7 +534,21 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
                   ? 'Yêu Cầu Nhân Viên Chuyển Lên Quản Lý'
                   : 'Hội Thoại Trực Tiếp & Xử Lý Yêu Cầu (HITL)'}
               </span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  wsStatus === 'connected'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                }`}
+                title={wsStatus === 'connected' ? 'Kết nối WebSocket trực tiếp' : 'Đang tự động kết nối lại WebSocket'}
+              >
+                {wsStatus === 'connected' ? (
+                  <Wifi className="w-3 h-3" />
+                ) : (
+                  <WifiOff className="w-3 h-3" />
+                )}
+                <span>{wsStatus === 'connected' ? 'Realtime Live' : 'Đang kết nối lại...'}</span>
+              </span>
               {pendingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
                   {pendingCount} yêu cầu đang chờ
@@ -452,6 +620,40 @@ export const LiveTriagePanel: React.FC<LiveTriagePanelProps> = ({
             )}
           </div>
         </div>
+
+        {realtimeAlert && (
+          <div className="mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-start gap-2 min-w-0">
+              <BellRing className="w-4 h-4 shrink-0 text-rose-600 mt-0.5 animate-bounce" />
+              <div className="min-w-0">
+                <p className="font-bold text-rose-800 truncate">{realtimeAlert.title}</p>
+                <p className="text-[11px] text-rose-700 truncate">{realtimeAlert.detail}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {realtimeAlert.conversation && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = realtimeAlert.conversation!;
+                    setRealtimeAlert(null);
+                    handleOpenConversation(target);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Mở ngay
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRealtimeAlert(null)}
+                className="p-1 text-rose-500 hover:text-rose-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {transferNotice && (
           <div className="mb-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">

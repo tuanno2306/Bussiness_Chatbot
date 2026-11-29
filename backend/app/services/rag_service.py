@@ -41,25 +41,29 @@ class RAGService:
         return loaded
 
     def retrieve_context(self, query: str, top_k: int = 4) -> tuple[str, List[str], float]:
-        """Truy vấn ngữ cảnh từ Milvus (Hybrid Dense + BM25 Sparse hoặc fallback Dense-only)"""
-        q_vec = self.embedding_service.embed_query(query)
-        use_hybrid = settings.HYBRID_SEARCH_ENABLED and self.sparse_service.is_ready
-        q_sparse = self.sparse_service.encode_query(query) if use_hybrid else {}
+        """Truy vấn ngữ cảnh từ Milvus (Hybrid Dense + BM25 Sparse hoặc fallback an toàn khi Milvus offline)"""
+        try:
+            q_vec = self.embedding_service.embed_query(query)
+            use_hybrid = settings.HYBRID_SEARCH_ENABLED and self.sparse_service.is_ready
+            q_sparse = self.sparse_service.encode_query(query) if use_hybrid else {}
 
-        if use_hybrid and q_sparse:
-            hits = self.milvus_service.hybrid_search(
-                dense_vector=q_vec,
-                sparse_vector=q_sparse,
-                top_k=top_k,
-                candidate_k=settings.HYBRID_CANDIDATE_K,
-                rrf_k=settings.HYBRID_RRF_K
-            )
-            max_rrf = 2.0 / (settings.HYBRID_RRF_K + 1)
-            raw_score = hits[0]["score"] if hits else 0.0
-            best_score = min(1.0, raw_score / max_rrf) if raw_score else 0.0
-        else:
-            hits = self.milvus_service.search_similar_chunks(q_vec, top_k=top_k)
-            best_score = hits[0]["score"] if hits else 0.0
+            if use_hybrid and q_sparse:
+                hits = self.milvus_service.hybrid_search(
+                    dense_vector=q_vec,
+                    sparse_vector=q_sparse,
+                    top_k=top_k,
+                    candidate_k=settings.HYBRID_CANDIDATE_K,
+                    rrf_k=settings.HYBRID_RRF_K
+                )
+                max_rrf = 2.0 / (settings.HYBRID_RRF_K + 1)
+                raw_score = hits[0]["score"] if hits else 0.0
+                best_score = min(1.0, raw_score / max_rrf) if raw_score else 0.0
+            else:
+                hits = self.milvus_service.search_similar_chunks(q_vec, top_k=top_k)
+                best_score = hits[0]["score"] if hits else 0.0
+        except Exception as exc:
+            logger.warning(f"[RAG] Không thể truy xuất ngữ cảnh từ Milvus/Embedding, fallback rỗng: {exc}")
+            return "", [], 0.0
 
         if not hits:
             return "", [], 0.0
