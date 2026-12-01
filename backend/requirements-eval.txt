@@ -1,0 +1,5 @@
+# Dependencies dành riêng cho đánh giá định lượng RAG bằng Ragas (không cài vào Docker production image)
+ragas>=0.2.10
+datasets>=3.0.0
+langchain-google-genai>=2.1.0
+jsonref>=1.1.0

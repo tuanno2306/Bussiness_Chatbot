@@ -613,13 +613,27 @@ def print_console_report(report: Dict[str, Any]) -> None:
 
     if gen:
         print("-" * 76)
-        print("4. GENERATION & ANTI-HALLUCINATION (LLM-as-a-Judge)")
+        print("4. GENERATION & ANTI-HALLUCINATION (Custom LLM-as-a-Judge)")
         print(f"   Faithfulness          : {gen['avg_faithfulness']*100:.2f}%")
         print(f"   Answer Correctness    : {gen['avg_answer_correctness']*100:.2f}%")
         print(
             f"   Out-of-Scope Handling : {gen['out_of_scope_passed']}/{gen['out_of_scope_total_cases']} ({gen['out_of_scope_pass_rate']*100:.2f}%)"
         )
         print(f"   Sensitive Leaks       : {gen['sensitive_leaks']}")
+
+    ragas_rep = report.get("ragas")
+    if ragas_rep:
+        print("-" * 76)
+        print(
+            f"5. RAGAS FRAMEWORK EVALUATION (Judge: {ragas_rep['judge_provider']}/{ragas_rep['judge_model']}, "
+            f"Cases: {ragas_rep['total_cases']}, Judge calls: {ragas_rep['judge_calls_used']})"
+        )
+        for m_name, val in (ragas_rep.get("scores") or {}).items():
+            display = f"{val*100:.2f}%" if val is not None else "N/A (lỗi/quota)"
+            print(f"   {m_name:<22}: {display}")
+        if ragas_rep.get("quota_exhausted"):
+            print("   [!] Lưu ý: Đã chạm giới hạn RPD ngày của Judge API giữa chừng.")
+        print(f"   Sensitive Leaks       : {ragas_rep['sensitive_leaks']}")
 
     print("-" * 76)
     targets = report["targets"]
@@ -634,12 +648,20 @@ async def run_evaluation(
     output_path: Path,
     mode: str = "full",
     top_k: int = 4,
+    evaluator: str = "custom",
+    judge_provider: str = "auto",
+    judge_model: Optional[str] = None,
+    ragas_metrics: Optional[Sequence[str]] = None,
+    max_rpm: Optional[float] = None,
+    limit: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Chạy toàn bộ pipeline đánh giá và lưu báo cáo JSON."""
     from backend.app.services.rag_service import RAGService
 
     dataset = load_dataset(dataset_path)
     rag_cases = [c for c in dataset if c["type"] == "rag"]
+    if limit is not None and limit > 0:
+        rag_cases = rag_cases[:limit]
     guardrail_cases = [c for c in dataset if c["type"] == "guardrail"]
     order_cases = [c for c in dataset if c["type"] == "order_lookup"]
     oos_cases = [c for c in dataset if c["type"] == "out_of_scope"]
@@ -650,13 +672,38 @@ async def run_evaluation(
     order_report = evaluate_order_lookup_cases(order_cases, rag_service.ai_db_service)
 
     generation_report: Optional[Dict[str, Any]] = None
+    ragas_report: Optional[Dict[str, Any]] = None
+
     if mode == "full":
-        generation_report = await run_generation_evaluation(
-            rag_cases=rag_cases,
-            out_of_scope_cases=oos_cases,
-            rag_service=rag_service,
-            top_k=top_k,
-        )
+        if evaluator in ("custom", "both"):
+            generation_report = await run_generation_evaluation(
+                rag_cases=rag_cases,
+                out_of_scope_cases=oos_cases,
+                rag_service=rag_service,
+                top_k=top_k,
+            )
+        if evaluator in ("ragas", "both"):
+            from backend.scripts.evaluate_ragas import (
+                SUPPORTED_RAGAS_METRICS,
+                collect_ragas_samples,
+                run_ragas_evaluation,
+            )
+
+            selected_metrics = list(ragas_metrics) if ragas_metrics else list(SUPPORTED_RAGAS_METRICS)
+            samples = await collect_ragas_samples(
+                rag_cases=rag_cases,
+                rag_service=rag_service,
+                stream_collector=_collect_stream_answer,
+                top_k=top_k,
+            )
+            ragas_report = await run_ragas_evaluation(
+                samples=samples,
+                metric_names=selected_metrics,
+                judge_provider=judge_provider,
+                judge_model=judge_model,
+                max_rpm=max_rpm,
+                embedding_service=rag_service.embedding_service,
+            )
 
     targets: Dict[str, bool] = {
         f"Retrieval Recall@{top_k} (Hybrid) >= 90%": retrieval_report["hybrid"]["recall_at_k"] >= 0.90,
@@ -668,16 +715,31 @@ async def run_evaluation(
         targets["Answer Correctness >= 85%"] = generation_report["avg_answer_correctness"] >= 0.85
         targets["Zero Sensitive Leaks"] = generation_report["sensitive_leaks"] == 0
 
+    if ragas_report is not None:
+        r_scores = ragas_report.get("scores") or {}
+        if "faithfulness" in r_scores:
+            targets["Ragas Faithfulness >= 85%"] = (r_scores["faithfulness"] or 0.0) >= 0.85
+        if "answer_relevancy" in r_scores:
+            targets["Ragas Answer Relevancy >= 80%"] = (r_scores["answer_relevancy"] or 0.0) >= 0.80
+        if "context_recall" in r_scores:
+            targets["Ragas Context Recall >= 85%"] = (r_scores["context_recall"] or 0.0) >= 0.85
+        if "context_precision" in r_scores:
+            targets["Ragas Context Precision >= 80%"] = (r_scores["context_precision"] or 0.0) >= 0.80
+        targets["Ragas Zero Sensitive Leaks"] = ragas_report["sensitive_leaks"] == 0
+
     report: Dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "mode": mode,
+        "evaluator": evaluator,
         "top_k": top_k,
         "dataset_path": str(dataset_path),
         "total_cases": len(dataset),
+        "rag_cases_evaluated": len(rag_cases),
         "retrieval": retrieval_report,
         "guardrail": guardrail_report,
         "order_lookup": order_report,
         "generation": generation_report,
+        "ragas": ragas_report,
         "targets": targets,
         "all_targets_passed": all(targets.values()),
     }
@@ -691,7 +753,7 @@ async def run_evaluation(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Đánh giá chất lượng RAG (Hybrid vs Dense) và Security Guardrails cho NovaSport."
+        description="Đánh giá chất lượng RAG (Hybrid vs Dense, Custom Judge / Ragas) và Security Guardrails cho NovaSport."
     )
     parser.add_argument(
         "--dataset",
@@ -709,7 +771,43 @@ def main() -> None:
         "--mode",
         choices=["retrieval", "full"],
         default="full",
-        help="Chế độ chạy: retrieval (không gọi LLM) hoặc full (gồm LLM-as-a-Judge).",
+        help="Chế độ chạy: retrieval (không gọi LLM) hoặc full (gồm Custom Judge / Ragas).",
+    )
+    parser.add_argument(
+        "--evaluator",
+        choices=["custom", "ragas", "both"],
+        default="custom",
+        help="Bộ chấm điểm ở chế độ full: custom (mặc định), ragas, hoặc both.",
+    )
+    parser.add_argument(
+        "--judge-provider",
+        choices=["auto", "gemini", "nvidia"],
+        default="auto",
+        help="Nhà cung cấp Judge LLM cho Ragas (mặc định auto: ưu tiên gemini nếu có GEMINI_API_KEY).",
+    )
+    parser.add_argument(
+        "--judge-model",
+        type=str,
+        default=None,
+        help="Tên model Judge cho Ragas (VD: gemini-3.8-flash).",
+    )
+    parser.add_argument(
+        "--ragas-metrics",
+        type=str,
+        default=None,
+        help="Danh sách metric Ragas cần chấm, cách nhau dấu phẩy (VD: faithfulness,answer_relevancy,context_recall,context_precision).",
+    )
+    parser.add_argument(
+        "--max-rpm",
+        type=float,
+        default=None,
+        help="Giới hạn số request/phút tới Judge API (mặc định 4 RPM cho Gemini Free Tier).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Giới hạn số câu RAG được chấm (hữu ích khi test nhanh hoặc trong hạn mức RPD miễn phí).",
     )
     parser.add_argument(
         "--top-k",
@@ -719,12 +817,24 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    parsed_metrics = None
+    if args.ragas_metrics:
+        from backend.scripts.evaluate_ragas import parse_ragas_metrics_arg
+
+        parsed_metrics = parse_ragas_metrics_arg(args.ragas_metrics)
+
     asyncio.run(
         run_evaluation(
             dataset_path=args.dataset,
             output_path=args.output,
             mode=args.mode,
             top_k=args.top_k,
+            evaluator=args.evaluator,
+            judge_provider=args.judge_provider,
+            judge_model=args.judge_model,
+            ragas_metrics=parsed_metrics,
+            max_rpm=args.max_rpm,
+            limit=args.limit,
         )
     )
 

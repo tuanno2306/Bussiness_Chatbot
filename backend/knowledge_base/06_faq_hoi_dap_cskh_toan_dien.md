@@ -60,16 +60,15 @@
 ### FAQ-09: NovaSport có những cửa hàng nào ở Hà Nội và TP.HCM?
 - **Câu hỏi của khách:** Shop có cửa hàng ở đâu? Địa chỉ shop ở Hà Nội/Sài Gòn chỗ nào để qua thử đồ?
 - **Trả lời:** NovaSport hiện có 4 chi nhánh:
-  - **Hà Nội:** 18 Kim Mã (Ba Đình) & Tầng 2 TTTM IPH 241 Xuân Thủy (Cầu Giấy).
-  - **TP.HCM:** 105 Nguyễn Trãi (Quận 1) & 42 Xuân Thủy (Thảo Điền, TP. Thủ Đức).
-  - Các cửa hàng mở cửa từ 09:00 đến 21:30 hàng ngày.
+  - **Hà Nội:** 18 Kim Mã (Ba Đình, mở cửa 09:00 - 21:30) & Tầng 2 TTTM IPH 241 Xuân Thủy (Cầu Giấy, mở cửa 09:30 - 22:00).
+  - **TP.HCM:** 105 Nguyễn Trãi (Quận 1, mở cửa 09:00 - 22:00) & 42 Xuân Thủy (Thảo Điền, TP. Thủ Đức, mở cửa 09:00 - 21:30).
 - **Từ khóa:** [địa chỉ cửa hàng, showroom, chi nhánh, xem trực tiếp]
 - **Danh mục:** Cửa hàng
 
 ### FAQ-10: Tôi muốn tra cứu tình trạng đơn hàng của tôi đang ở đâu?
-- **Câu hỏi của khách:** Đơn hàng của tôi gửi chưa? Tra cứu đơn hàng DH-10023 giúp mình với?
-- **Trả lời:** Bạn vui lòng cung cấp **Mã đơn hàng** (dạng `DH-xxxxx`) hoặc **Số điện thoại đặt hàng**. Hệ thống CSKH sẽ tra cứu hành trình bưu tá và báo lại ngay tình trạng đơn cho bạn!
-- **Từ khóa:** [tra cứu đơn hàng, kiểm tra đơn hàng, mã đơn, vận đơn]
+- **Câu hỏi của khách:** Đơn hàng của tôi gửi chưa? Liệt kê tất cả các đơn hàng của tôi giúp mình với?
+- **Trả lời:** Để bảo vệ quyền riêng tư và chống lộ thông tin mua hàng, hệ thống NovaSport **tự động nhận diện tài khoản khách hàng đang đăng nhập** để tra cứu trực tiếp danh sách và tình trạng đơn hàng thuộc chính tài khoản của bạn (không tra cứu qua số điện thoại hay mã khách hàng của người khác). Nếu bạn đã đăng nhập, trợ lý AI sẽ liệt kê ngay các đơn hàng của bạn; nếu chưa đăng nhập, bạn vui lòng đăng nhập tài khoản NovaSport để tra cứu an toàn!
+- **Từ khóa:** [tra cứu đơn hàng, kiểm tra đơn hàng, liệt kê đơn hàng, lịch sử mua hàng, vận đơn]
 - **Danh mục:** Đơn hàng
 
 ### FAQ-11: Tại sao giá của NovaSport cao hơn một số mẫu áo thun bán ngoài chợ hay Shopee?

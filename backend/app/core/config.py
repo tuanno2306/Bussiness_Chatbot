@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     NVIDIA_EMBEDDING_MODEL: str = "nvidia/nemotron-3.5-embed-1b"
 
+    # Google Gemini API (dùng cho Ragas Judge Evaluation)
+    GEMINI_API_KEY: str = ""
+    RAGAS_JUDGE_MODEL: str = "gemini-3.5-flash-lite"
+
     # Milvus Vector Database
     MILVUS_HOST: str = "localhost"
     MILVUS_PORT: int = 19530

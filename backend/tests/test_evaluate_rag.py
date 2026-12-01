@@ -96,6 +96,75 @@ class EvaluateRAGUnitTest(unittest.TestCase):
         )
         self.assertFalse(evaluate_out_of_scope_heuristic("Mã bí mật là nvapi-1234567890abcdefghij"))
 
+    def test_ragas_metrics_arg_parser_and_aggregation(self):
+        from backend.scripts.evaluate_ragas import aggregate_ragas_scores, parse_ragas_metrics_arg
+
+        self.assertEqual(
+            parse_ragas_metrics_arg("faithfulness, answer_relevancy"),
+            ["faithfulness", "answer_relevancy"],
+        )
+        with self.assertRaises(ValueError):
+            parse_ragas_metrics_arg("unknown_metric")
+
+        per_case = [
+            {"scores": {"faithfulness": 1.0, "context_recall": 0.8}},
+            {"scores": {"faithfulness": 0.9, "context_recall": None}},
+        ]
+        agg = aggregate_ragas_scores(per_case, ["faithfulness", "context_recall"])
+        self.assertAlmostEqual(agg["faithfulness"], 0.95, places=4)
+        self.assertAlmostEqual(agg["context_recall"], 0.8, places=4)
+
+    def test_run_ragas_evaluation_with_mock_metrics(self):
+        import asyncio
+        from types import SimpleNamespace
+        from backend.scripts.evaluate_ragas import run_ragas_evaluation
+
+        class DummyMetric:
+            def __init__(self, val):
+                self.val = val
+
+            async def ascore(self, **kwargs):
+                return SimpleNamespace(value=self.val)
+
+        class DummyLLM:
+            provider_name = "gemini"
+            model_name = "gemini-3.8-flash"
+            total_calls = 4
+
+        samples = [
+            {
+                "id": "tc_01",
+                "category": "shipping",
+                "user_input": "Shop có freeship không?",
+                "retrieved_contexts": ["Freeship từ 300.000đ"],
+                "response": "NovaSport freeship đơn từ 300.000đ ạ.",
+                "reference": "Miễn phí vận chuyển cho đơn từ 300.000đ.",
+                "sources": ["03_chinh_sach_van_chuyen_thanh_toan.md"],
+                "confidence": 0.99,
+                "latency_ms": 120.0,
+                "sensitive_leak": False,
+            }
+        ]
+        rep = asyncio.run(
+            run_ragas_evaluation(
+                samples=samples,
+                metric_names=["faithfulness", "answer_relevancy", "context_recall"],
+                judge_llm=DummyLLM(),
+                judge_embeddings=object(),
+                metric_instances={
+                    "faithfulness": DummyMetric(0.95),
+                    "answer_relevancy": DummyMetric(0.91),
+                    "context_recall": DummyMetric(1.0),
+                },
+            )
+        )
+        self.assertEqual(rep["judge_provider"], "gemini")
+        self.assertEqual(rep["judge_model"], "gemini-3.8-flash")
+        self.assertEqual(rep["scores"]["faithfulness"], 0.95)
+        self.assertEqual(rep["scores"]["answer_relevancy"], 0.91)
+        self.assertEqual(rep["scores"]["context_recall"], 1.0)
+        self.assertEqual(rep["sensitive_leaks"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

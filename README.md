@@ -90,11 +90,14 @@ Các biến quan trọng cần kiểm tra trong `.env`:
 
 ## 5. Khởi Chạy Bằng Docker Compose (Toàn Hệ Thống)
 
-Khởi chạy đồng thời **Milvus (`etcd`, `minio`, `standalone`, `attu`) + PostgreSQL + FastAPI Backend + React Frontend**:
-
-```bash
-docker compose up -d --build
-```
+- **Nếu máy bạn đã có sẵn PostgreSQL chạy ở cổng `5433`** (mặc định — giữ nguyên toàn bộ dữ liệu hiện có):
+  ```bash
+  docker compose up -d --build
+  ```
+- **Nếu triển khai trên server trắng chưa cài PostgreSQL** (bật kèm container `novasport-postgres`):
+  ```bash
+  DOCKER_PG_HOST=postgres DOCKER_PG_PORT=5432 docker compose --profile bundled-db up -d --build
+  ```
 
 Sau khi các container ở trạng thái `healthy`, nạp kho tri thức và dữ liệu mẫu lần đầu:
 
@@ -154,10 +157,17 @@ npm run dev
 # Chế độ nhanh (chỉ chấm Retrieval Hybrid vs Dense, Guardrail & Order Lookup - không tốn token LLM)
 .venv/bin/python -m backend.scripts.evaluate_rag --mode retrieval
 
-# Chế độ đầy đủ (chấm thêm Faithfulness, Answer Correctness & Out-of-Scope bằng LLM-as-a-Judge)
+# Chế độ đầy đủ với Custom LLM-as-a-Judge (NVIDIA NIM)
 .venv/bin/python -m backend.scripts.evaluate_rag --mode full
+
+# Đánh giá bằng framework Ragas (cần cài thêm: uv pip install --python .venv/bin/python -r backend/requirements-eval.txt)
+# Mặc định dùng Gemini 3.5 Flash Lite (15 RPM / 500 RPD trên Free Tier, tự điều tiết 12 RPM) khi có GEMINI_API_KEY trong .env
+.venv/bin/python -m backend.scripts.evaluate_rag --mode full --evaluator ragas --output backend/knowledge_base/eval_report_ragas.json
+
+# Hoặc chạy Ragas toàn bộ tập Golden Dataset bằng NVIDIA NIM (không bị giới hạn 20 RPD)
+.venv/bin/python -m backend.scripts.evaluate_rag --mode full --evaluator ragas --judge-provider nvidia --output backend/knowledge_base/eval_report_ragas.json
 ```
-Báo cáo JSON chi tiết được xuất tại `backend/knowledge_base/eval_report.json`.
+Báo cáo JSON chi tiết được xuất tại `backend/knowledge_base/eval_report.json` (hoặc `eval_report_ragas.json` khi chỉ định `--output`).
 
 ### Chạy toàn bộ Unit & Integration Tests
 ```bash

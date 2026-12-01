@@ -5,6 +5,7 @@
 .env.*
 !.env.example
 !frontend/.env.example
+docker-compose.override.yml
 secrets.json
 credentials.json
 *.pem

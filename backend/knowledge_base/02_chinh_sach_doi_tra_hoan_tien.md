@@ -28,7 +28,7 @@ NovaSport áp dụng chính sách đổi trả linh hoạt và vì quyền lợi
 - Từ lần đổi thứ 2 cho cùng 1 đơn hàng: Phí vận chuyển hỗ trợ là 30.000đ.
 
 ## 4. Quy Trình 3 Bước Đổi Trả Nhanh
-1. **Bước 1 - Tiếp nhận:** Khách hàng nhắn tin qua Zalo CSKH (`0988 123 456`) hoặc gửi qua khung chat Web kèm **Mã đơn hàng** (Ví dụ: `DH-10023`) và lý do đổi (ví dụ: muốn đổi áo Polo size M sang size L).
+1. **Bước 1 - Tiếp nhận:** Khách hàng nhắn tin qua Zalo CSKH (`0988 123 456`) hoặc gửi yêu cầu trực tiếp qua khung chat Web (khi đã đăng nhập, hệ thống tự động nhận diện đơn hàng của bạn) kèm lý do đổi (ví dụ: muốn đổi áo Polo size M sang size L).
 2. **Bước 2 - Điều phối:** CSKH xác nhận trong vòng 15-30 phút làm việc và tạo mã đơn đổi 2 chiều.
 3. **Bước 3 - Giao đổi tận tay:** Bưu tá liên hệ trong 1-3 ngày làm việc, mang áo mới đến tận nhà cho khách thử và nhận lại áo cũ mang về. Khách hàng không cần thanh toán thêm bất kỳ khoản tiền nào.
 

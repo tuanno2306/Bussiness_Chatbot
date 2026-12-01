@@ -25,8 +25,8 @@ class RAGService:
         self.llm = ChatNVIDIA(
             model=settings.NVIDIA_MODEL,
             api_key=settings.NVIDIA_API_KEY,
-            temperature=0.2,
-            max_completion_tokens=4096,
+            temperature=0.0,
+            max_completion_tokens=2048,
             model_kwargs={"chat_template_kwargs": {"enable_thinking": False}},
         )
 
@@ -40,8 +40,8 @@ class RAGService:
             self.sparse_service = new_sparse
         return loaded
 
-    def retrieve_context(self, query: str, top_k: int = 4) -> tuple[str, List[str], float]:
-        """Truy vấn ngữ cảnh từ Milvus (Hybrid Dense + BM25 Sparse hoặc fallback an toàn khi Milvus offline)"""
+    def retrieve_chunks(self, query: str, top_k: int = 4) -> tuple[List[str], List[str], float]:
+        """Truy vấn danh sách chunk riêng lẻ từ Milvus (Hybrid Dense + BM25 Sparse hoặc fallback an toàn)."""
         try:
             q_vec = self.embedding_service.embed_query(query)
             use_hybrid = settings.HYBRID_SEARCH_ENABLED and self.sparse_service.is_ready
@@ -63,21 +63,30 @@ class RAGService:
                 best_score = hits[0]["score"] if hits else 0.0
         except Exception as exc:
             logger.warning(f"[RAG] Không thể truy xuất ngữ cảnh từ Milvus/Embedding, fallback rỗng: {exc}")
-            return "", [], 0.0
+            return [], [], 0.0
 
         if not hits:
-            return "", [], 0.0
+            return [], [], 0.0
 
-        context_parts = []
-        sources = []
+        context_parts: List[str] = []
+        sources: List[str] = []
 
         for h in hits:
-            context_parts.append(h["content"])
-            if h["source_file"] and h["source_file"] not in sources:
-                sources.append(h["source_file"])
+            content = h.get("content", "")
+            if content:
+                context_parts.append(content)
+            src = h.get("source_file")
+            if src and src not in sources:
+                sources.append(src)
 
-        full_context = "\n\n---\n\n".join(context_parts)
-        return full_context, sources, best_score
+        return context_parts, sources, best_score
+
+    def retrieve_context(self, query: str, top_k: int = 4) -> tuple[str, List[str], float]:
+        """Truy vấn ngữ cảnh ghép chuỗi từ Milvus (tái sử dụng retrieve_chunks)."""
+        context_parts, sources, best_score = self.retrieve_chunks(query, top_k=top_k)
+        if not context_parts:
+            return "", [], 0.0
+        return "\n\n---\n\n".join(context_parts), sources, best_score
 
     async def stream_chat(
         self, 
@@ -101,24 +110,31 @@ class RAGService:
             }, ensure_ascii=False)
             return
 
-        # 1. Thu hồi tri thức từ Milvus + dữ liệu đơn hàng chỉ đọc (users & transactions)
+        # 1. Thu hồi tri thức từ Milvus + dữ liệu khách hàng & đơn hàng đã xác thực (chỉ đọc)
         context, sources, best_score = self.retrieve_context(message, top_k=4)
         db_context = self.ai_db_service.lookup_context_for_query(message, customer_email=customer_email)
-        if db_context:
-            context = f"{context}\n\n---\n\n[THÔNG TIN ĐƠN HÀNG TỪ HỆ THỐNG (CHỈ ĐỌC)]\n{db_context}".strip()
-            if "transactions_db" not in sources:
-                sources.append("transactions_db")
+        if db_context and "transactions_db" not in sources:
+            sources.append("transactions_db")
 
-        # 2. Xây dựng System Prompt với Guardrails
-        system_prompt = get_system_prompt(retrieved_context=context)
+        # 2. Xây dựng System Prompt với mục Thông tin khách hàng ưu tiên & Guardrails
+        system_prompt = get_system_prompt(retrieved_context=context, customer_context=db_context)
 
         messages = [SystemMessage(content=system_prompt)]
 
-        # 3. Chèn lịch sử hội thoại gần nhất (Sliding Window 6 tin gần nhất)
+        # 3. Chèn lịch sử hội thoại gần nhất (Sliding Window 6 tin gần nhất, tránh lặp tin nhắn hiện tại)
         if history:
-            for h in history[-6:]:
+            recent_history = list(history[-6:])
+            if recent_history:
+                last_item = recent_history[-1]
+                last_role = last_item.get("sender") or last_item.get("role")
+                last_text = (last_item.get("text") or last_item.get("content") or "").strip()
+                if last_role == "user" and last_text == message.strip():
+                    recent_history.pop()
+            for h in recent_history:
                 role = h.get("sender") or h.get("role")
                 text = h.get("text") or h.get("content") or ""
+                if not text:
+                    continue
                 if role == "user":
                     messages.append(HumanMessage(content=text))
                 elif role in ("bot", "assistant"):
@@ -153,6 +169,6 @@ class RAGService:
         # 5. Gửi sự kiện hoàn tất kèm nguồn trích dẫn
         yield json.dumps({
             "type": "done",
-            "sources": sources if context else ["NovaSport CSKH"],
+            "sources": sources if (context or db_context) else ["NovaSport CSKH"],
             "confidence": round(float(best_score), 4) if best_score else 0.0
         }, ensure_ascii=False)
