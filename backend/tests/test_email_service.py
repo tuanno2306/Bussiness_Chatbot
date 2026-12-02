@@ -1,5 +1,6 @@
 import base64
 import email
+from email.header import decode_header, make_header
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -63,6 +64,9 @@ class TestEmailServiceOTP(unittest.TestCase):
 
         raw_b64 = mock_post.call_args_list[1].kwargs["json"]["raw"]
         mime_msg = email.message_from_bytes(base64.urlsafe_b64decode(raw_b64.encode("ascii")))
+        decoded_subject = str(make_header(decode_header(mime_msg["Subject"])))
+        self.assertEqual(decoded_subject, "Mã xác nhận đăng ký tài khoản Nova AI Assistant - NovaSport")
+        self.assertNotIn("345678", decoded_subject)
         self.assertEqual(mime_msg["To"], "customer@gmail.com")
         self.assertIn("noct2306@gmail.com", mime_msg["From"])
         parts = {part.get_content_type(): part.get_payload(decode=True).decode("utf-8") for part in mime_msg.walk() if part.get_content_maintype() == "text"}

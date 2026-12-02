@@ -372,7 +372,7 @@ class EmailService:
         6. Dev Console Fallback — chỉ áp dụng khi không ở `APP_ENV=production`.
         """
         display_name = full_name.strip() if full_name else recipient_email.split("@")[0]
-        subject = f"[{otp_code}] Mã xác nhận đăng ký tài khoản Nova AI Assistant - NovaSport"
+        subject = "Mã xác nhận đăng ký tài khoản Nova AI Assistant - NovaSport"
         plain_text = cls._build_otp_plain_text(display_name=display_name, otp_code=otp_code)
         html_content = cls._build_otp_html(display_name=display_name, otp_code=otp_code)
 
