@@ -6,15 +6,13 @@
 ![Milvus](https://img.shields.io/badge/Milvus-v2.4.15%20Hybrid%20Search-00A1EA?style=flat)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Ragas](https://img.shields.io/badge/Eval-Ragas%200.4%20%2B%20Gemini%20%2F%20NIM-FF6F00?style=flat)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=flat&logo=vercel&logoColor=white)](https://bussiness-chatbot.vercel.app)
 
-**Nova AI Assistant** là hệ thống trợ lý ảo Chăm sóc Khách hàng (CSKH) doanh nghiệp xây dựng cho thương hiệu thời trang thể thao **NovaSport Việt Nam** — đang chạy live tại **[bussiness-chatbot.vercel.app](https://bussiness-chatbot.vercel.app)**. Dự án kết hợp **RAG Hybrid Search (Dense Vector + BM25 Sparse RRF trên Milvus)**, **tự động nhận diện khách hàng & tra cứu đơn hàng bảo mật theo JWT (chống IDOR)**, **Security Guardrails**, **điều phối Human-in-the-Loop (HITL) thời gian thực qua WebSocket**, **Dashboard quản trị dữ liệu thật** và **bộ đánh giá chất lượng RAG tự động (Custom LLM-as-a-Judge & Ragas)**.
+**Nova AI Assistant** là hệ thống trợ lý ảo Chăm sóc Khách hàng (CSKH) doanh nghiệp xây dựng cho thương hiệu thời trang thể thao **NovaSport Việt Nam**. Dự án kết hợp **RAG Hybrid Search (Dense Vector + BM25 Sparse RRF trên Milvus)**, **tự động nhận diện khách hàng & tra cứu đơn hàng bảo mật theo JWT (chống IDOR)**, **Security Guardrails**, **điều phối Human-in-the-Loop (HITL) thời gian thực qua WebSocket**, **Dashboard quản trị dữ liệu thật** và **bộ đánh giá chất lượng RAG tự động (Custom LLM-as-a-Judge & Ragas)**.
 
 ---
 
 ## Mục Lục
 
-- [Demo Giao Diện Hệ Thống](#demo-giao-diện-hệ-thống)
 1. [Kiến Trúc Hệ Thống](#1-kiến-trúc-hệ-thống)
 2. [Tính Năng Nổi Bật](#2-tính-năng-nổi-bật)
 3. [Công Nghệ Sử Dụng (Tech Stack)](#3-công-nghệ-sử-dụng-tech-stack)
@@ -24,37 +22,6 @@
 7. [Đánh Giá Chất Lượng RAG (Ragas & Custom Judge) & Kiểm Thử](#7-đánh-giá-chất-lượng-rag-ragas--custom-judge--kiểm-thử)
 8. [Danh Sách API & WebSocket Endpoints](#8-danh-sách-api--websocket-endpoints)
 9. [Hướng Dẫn Deploy Production (Vercel + Backend Cloud/VPS)](#9-hướng-dẫn-deploy-production-vercel--backend-cloudvps)
-
----
-
-## Demo Giao Diện Hệ Thống
-
-### Cổng Khách Hàng (Đăng nhập OTP, RAG Chat & Security Guardrail)
-
-| Đăng nhập & Đăng ký xác thực OTP | Hỏi đáp chính sách RAG (SSE Streaming) |
-| :---: | :---: |
-| ![Đăng nhập & OTP](photos/01_login_otp.png) | ![RAG Chat Chính sách](photos/02_customer_rag_chat.png) |
-
-| Chặn truy vấn dữ liệu nội bộ (Security Guardrail) | Chuyển tiếp CSKH & nhận phản hồi Realtime (HITL) |
-| :---: | :---: |
-| ![Security Guardrail](photos/03_order_identity_guardrail.png) | ![Khách hàng nhận phản hồi HITL](photos/khach_hang.png) |
-
-### Bảng Điều Hành Nhân Viên CSKH (Live Triage & Xử Lý Ca)
-
-| Bảng điều hành Nhân viên CSKH (Realtime Live) | Xử lý hội thoại & cập nhật đơn hàng của khách |
-| :---: | :---: |
-| ![Dashboard Nhân viên CSKH](photos/nhan_vien_dashboard.png) | ![Khung xử lý ca Nhân viên CSKH](photos/nhan_vien.png) |
-
-### Bảng Điều Hành Quản Lý / Admin (Phân Quyền RBAC, Doanh Thu & Quỹ Lương)
-
-| Dashboard Quản lý & Tiếp nhận ca chuyển cấp | Quản lý giao dịch mua bán & doanh thu |
-| :---: | :---: |
-| ![Dashboard Quản lý](photos/quan_ly_dashboard.png) | ![Quản lý đơn hàng & doanh thu](photos/quanly_donhang.png) |
-
-<p align="center">
-  <strong>Quản lý quỹ lương nhân sự nội bộ (chỉ Admin có quyền truy cập — Chatbot AI bị chặn hoàn toàn)</strong><br/><br/>
-  <img src="photos/bang_luong.png" alt="Quản lý bảng lương nội bộ" width="85%" />
-</p>
 
 ---
 
