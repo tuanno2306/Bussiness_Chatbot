@@ -1,5 +1,6 @@
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from sqlalchemy import create_engine
@@ -164,6 +165,12 @@ class TestAIDataAccessPrivacyAndIdentity(unittest.TestCase):
         self.assertIn("CUSTOMER_CTX_MARKER", prompt)
         self.assertIn("RAG_DOC_MARKER", prompt)
         self.assertLess(prompt.index("CUSTOMER_CTX_MARKER"), prompt.index("RAG_DOC_MARKER"))
+
+    def test_system_prompt_injects_vietnam_current_datetime(self):
+        # 2026-04-10 18:30 UTC == 2026-04-11 01:30 UTC+7 (Thứ Bảy)
+        fixed_utc = datetime(2026, 4, 10, 18, 30, tzinfo=timezone.utc)
+        prompt = get_system_prompt(now=fixed_utc)
+        self.assertIn("Thứ Bảy, ngày 11/04/2026, lúc 01:30 (giờ Việt Nam, UTC+7)", prompt)
 
 
 if __name__ == "__main__":

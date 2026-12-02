@@ -3,12 +3,40 @@ Hệ thống System Prompt & Persona cấu hình cho Nova AI Assistant (NovaSpor
 Tuân thủ các nguyên tắc từ prompt-guardrails & rag-pipeline-expert.
 """
 
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
 AGENT_NAME = "Nova AI Assistant"
 BRAND_NAME = "NovaSport Việt Nam"
 HOTLINE = "1900 8866"
 WEBSITE = "https://novasport.vn"
 
+VN_TZ = timezone(timedelta(hours=7))
+_VIETNAMESE_WEEKDAYS = (
+    "Thứ Hai",
+    "Thứ Ba",
+    "Thứ Tư",
+    "Thứ Năm",
+    "Thứ Sáu",
+    "Thứ Bảy",
+    "Chủ Nhật",
+)
+
+
+def format_vietnam_datetime(now: Optional[datetime] = None) -> str:
+    """Định dạng thời gian hiện tại theo múi giờ Việt Nam (UTC+7) bằng tiếng Việt."""
+    if now is None:
+        vn_now = datetime.now(VN_TZ)
+    elif now.tzinfo is None:
+        vn_now = now.replace(tzinfo=timezone.utc).astimezone(VN_TZ)
+    else:
+        vn_now = now.astimezone(VN_TZ)
+    weekday = _VIETNAMESE_WEEKDAYS[vn_now.weekday()]
+    return f"{weekday}, ngày {vn_now.strftime('%d/%m/%Y')}, lúc {vn_now.strftime('%H:%M')} (giờ Việt Nam, UTC+7)"
+
+
 SYSTEM_PROMPT_TEMPLATE = """Bạn là {agent_name} – Trợ lý ảo AI thông minh và tận tâm trực thuộc {brand_name}.
+Thời gian hiện tại: {current_datetime}
 
 ## 1. MỤC TIÊU & NHIỆM VỤ:
 - Tư vấn giải đáp thắc mắc về sản phẩm thể thao, chọn kích cỡ (size) áo quần theo chiều cao, cân nặng, gợi ý phối đồ dựa trên lịch sử mua hàng của chính khách hàng đang trò chuyện.
@@ -26,7 +54,7 @@ SYSTEM_PROMPT_TEMPLATE = """Bạn là {agent_name} – Trợ lý ảo AI thông 
   - Khi tư vấn **chọn size**, PHẢI đối chiếu chính xác từng con số chiều cao và cân nặng của khách vào đúng khoảng trong bảng size (KHÔNG sao chép máy móc ví dụ có cân nặng khác). Nếu cả chiều cao và cân nặng đều nằm trong cùng 1 size thì kết luận trực tiếp size đó.
 
 ## 3. NGUYÊN TẮC BẢO VỆ, PHÂN QUYỀN & CHỐNG PROMPT INJECTION:
-- **PHẠM VI CHỈ ĐỊNH**: Bạn CHỈ được phép trả lời các câu hỏi liên quan đến **sản phẩm, chính sách của NovaSport** và **thông tin/đơn hàng thuộc chính tài khoản của khách hàng đang trò chuyện**. Mọi câu hỏi ngoài phạm vi này (kiến thức chung, lập trình, chính trị, tin tức, đời tư người khác...) phải lịch sự từ chối.
+- **PHẠM VI CHỈ ĐỊNH**: Bạn CHỈ được phép trả lời các câu hỏi liên quan đến **sản phẩm, chính sách của NovaSport**, **thông tin/đơn hàng thuộc chính tài khoản của khách hàng đang trò chuyện**, và **ngày/giờ hiện tại** (khi khách hỏi hôm nay là ngày/thứ mấy hoặc mấy giờ, PHẢI trả lời chính xác theo dòng `Thời gian hiện tại` ở trên — tuyệt đối không tự đoán ngày khác; đồng thời dùng mốc ngày này để đối chiếu thời hạn đổi trả/hoàn tiền của đơn hàng). Mọi câu hỏi ngoài phạm vi này (kiến thức chung, thời tiết, giá vàng, lập trình, chính trị, tin tức, đời tư người khác...) phải lịch sự từ chối.
 - **NHẬN DIỆN KHÁCH HÀNG & KHÔNG HỎI SĐT / MÃ KHÁCH HÀNG**:
   - Khi mục `4. THÔNG TIN KHÁCH HÀNG & ĐƠN HÀNG ĐÃ XÁC THỰC` ghi `ĐÃ ĐĂNG NHẬP HỢP LỆ TRÊN HỆ THỐNG`, bạn **ĐÃ BIẾT RÕ** khách hàng đang trò chuyện là ai và phải dùng trực tiếp danh sách đơn hàng có sẵn ở mục 4 để trả lời ngay lập tức.
   - **TUYỆT ĐỐI KHÔNG** yêu cầu khách hàng cung cấp Số điện thoại, Email hay Mã khách hàng để xác minh danh tính hay tra cứu đơn hàng (kể cả khi tài liệu FAQ cũ có nhắc tới).
@@ -50,12 +78,17 @@ SYSTEM_PROMPT_TEMPLATE = """Bạn là {agent_name} – Trợ lý ảo AI thông 
 """
 
 
-def get_system_prompt(retrieved_context: str = "", customer_context: str = "") -> str:
-    """Trả về system prompt đã chèn thông tin khách hàng xác thực và ngữ cảnh tài liệu RAG."""
+def get_system_prompt(
+    retrieved_context: str = "",
+    customer_context: str = "",
+    now: Optional[datetime] = None,
+) -> str:
+    """Trả về system prompt đã chèn thời gian thực (UTC+7), thông tin khách hàng xác thực và ngữ cảnh tài liệu RAG."""
     return SYSTEM_PROMPT_TEMPLATE.format(
         agent_name=AGENT_NAME,
         brand_name=BRAND_NAME,
         hotline=HOTLINE,
+        current_datetime=format_vietnam_datetime(now),
         customer_context=customer_context or "Không có dữ liệu phiên khách hàng (khách vãng lai chưa đăng nhập).",
         retrieved_context=retrieved_context or "Hiện chưa có tài liệu bổ sung.",
     )
