@@ -76,11 +76,29 @@ def send_otp(request: SendOtpRequest, db: Session = Depends(get_db)):
         full_name=request.full_name or "",
     )
 
+    if not send_result.get("sent") and not send_result.get("dev_otp"):
+        OTPService.clear_otp(request.email)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Hệ thống hiện không thể gửi email xác thực OTP. "
+                "Vui lòng thử lại sau hoặc kiểm tra cấu hình dịch vụ Email "
+                "(Gmail API OAuth2 / EMAIL_WEBHOOK_URL / BREVO_API_KEY / RESEND_API_KEY)."
+            ),
+        )
+
+    dev_otp = send_result.get("dev_otp")
+    msg = (
+        f"Mã OTP đã được gửi đến email {request.email}. Vui lòng kiểm tra hộp thư đến (hoặc thư mục Spam)!"
+        if not dev_otp
+        else f"[Chế độ Dev] Không gửi qua email thật. Mã OTP thử nghiệm cho {request.email} là: {dev_otp}"
+    )
+
     return SendOtpResponse(
         success=True,
-        message=f"Mã OTP đã được gửi đến email {request.email}. Vui lòng kiểm tra hộp thư đến (hoặc thư mục Spam)!",
+        message=msg,
         cooldown_seconds=60,
-        dev_otp=send_result.get("dev_otp"),
+        dev_otp=dev_otp if isinstance(dev_otp, str) else None,
     )
 
 

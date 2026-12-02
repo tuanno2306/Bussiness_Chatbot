@@ -96,3 +96,11 @@ class OTPService:
         del cls._otp_store[normalized_email]
         logger.info(f"[OTP SERVICE] Verified OTP successfully for {normalized_email}")
         return True
+
+    @classmethod
+    def clear_otp(cls, email: str) -> None:
+        """Xóa OTP đã sinh (dùng khi gửi email thất bại để tránh kẹt cooldown 60s)."""
+        normalized_email = email.strip().lower()
+        if normalized_email in cls._otp_store:
+            del cls._otp_store[normalized_email]
+            logger.info(f"[OTP SERVICE] Cleared OTP for {normalized_email}")

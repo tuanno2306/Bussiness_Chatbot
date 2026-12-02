@@ -33,7 +33,16 @@ class Settings(BaseSettings):
     PG_PASSWORD: str = ""
     PG_DB: str = "RAG_Chatbot"
     
-    # SMTP Email Configuration
+    # Email Configuration: ưu tiên Gmail API (OAuth2 qua HTTPS 443) -> Webhook / Brevo / Resend (HTTPS 443)
+    # rồi mới fallback về SMTP (cho local / VPS / Render trả phí)
+    GMAIL_CLIENT_ID: str = ""
+    GMAIL_CLIENT_SECRET: str = ""
+    GMAIL_REFRESH_TOKEN: str = ""
+    GMAIL_SENDER_EMAIL: str = ""
+    EMAIL_WEBHOOK_URL: str = ""
+    EMAIL_WEBHOOK_SECRET: str = ""
+    BREVO_API_KEY: str = ""
+    RESEND_API_KEY: str = ""
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""

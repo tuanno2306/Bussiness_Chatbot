@@ -22,6 +22,29 @@ import { apiUrl } from '../config/api';
 
 const API_BASE_URL = apiUrl('/api/v1/auth');
 
+function extractApiError(data: unknown, fallback: string): string {
+  if (!data || typeof data !== 'object') return fallback;
+  const detail = (data as { detail?: unknown }).detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object' && 'msg' in item && typeof item.msg === 'string') {
+          return item.msg;
+        }
+        return null;
+      })
+      .filter((msg): msg is string => Boolean(msg));
+    if (messages.length > 0) {
+      return messages.join(' ');
+    }
+  }
+  return fallback;
+}
+
 interface LoginPageProps {
   onLoginSuccess?: (
     role: UserRole,
@@ -117,7 +140,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       } else {
         const errorData = await response.json().catch(() => ({}));
         setIsLoading(false);
-        setErrorMessage(errorData.detail || 'Email hoặc mật khẩu không chính xác.');
+        setErrorMessage(extractApiError(errorData, 'Email hoặc mật khẩu không chính xác.'));
         return;
       }
     } catch (err) {
@@ -135,12 +158,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    const cleanFullName = regFullName.trim();
+    const cleanEmail = regEmail.trim();
+
     // Form Client Validations
-    if (!regFullName.trim()) {
+    if (!cleanFullName) {
       setErrorMessage('Vui lòng nhập họ và tên của bạn.');
       return;
     }
-    if (!regEmail.trim() || !regEmail.includes('@')) {
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setErrorMessage('Vui lòng nhập địa chỉ email hợp lệ.');
       return;
     }
@@ -157,6 +183,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       return;
     }
 
+    setRegFullName(cleanFullName);
+    setRegEmail(cleanEmail);
     setIsLoading(true);
 
     try {
@@ -164,8 +192,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: regEmail,
-          full_name: regFullName
+          email: cleanEmail,
+          full_name: cleanFullName
         })
       });
 
@@ -175,7 +203,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         setIsLoading(false);
         setRegStep('otp');
         setOtpCooldown(data.cooldown_seconds || 60);
-        setSuccessMessage(`Mã xác thực OTP đã được gửi đến email ${regEmail}. Vui lòng kiểm tra hộp thư đến (hoặc mục Spam)!`);
+        setSuccessMessage(
+          data.message ||
+            `Mã xác thực OTP đã được gửi đến email ${cleanEmail}. Vui lòng kiểm tra hộp thư đến (hoặc mục Spam)!`
+        );
         
         // Tự động focus vào ô nhập OTP đầu tiên
         setTimeout(() => {
@@ -184,13 +215,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         return;
       } else {
         setIsLoading(false);
-        setErrorMessage(data.detail || 'Không thể gửi mã xác thực OTP. Vui lòng kiểm tra lại email!');
+        setErrorMessage(extractApiError(data, 'Không thể gửi mã xác thực OTP. Vui lòng kiểm tra lại email!'));
         return;
       }
     } catch (err) {
       console.warn('Lỗi kết nối máy chủ backend:', err);
       setIsLoading(false);
-      setErrorMessage('Không thể kết nối đến máy chủ backend (Port 8080). Vui lòng đảm bảo backend đang chạy.');
+      setErrorMessage('Không thể kết nối đến máy chủ backend. Vui lòng thử lại sau ít phút.');
     }
   };
 
@@ -261,14 +292,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMessage(null);
 
     try {
+      const cleanEmail = regEmail.trim();
+      const cleanFullName = regFullName.trim();
+      const cleanPhone = regPhone.trim();
       const response = await fetch(`${API_BASE_URL}/verify-and-register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: regEmail,
+          email: cleanEmail,
           password: regPassword,
-          full_name: regFullName,
-          phone_number: regPhone || null,
+          full_name: cleanFullName,
+          phone_number: cleanPhone || null,
           otp_code: fullOtp
         })
       });
@@ -282,8 +316,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           onLoginSuccess?.(
             'customer',
             {
-              email: data.user?.email || regEmail,
-              fullName: data.user?.full_name || regFullName,
+              email: data.user?.email || cleanEmail,
+              fullName: data.user?.full_name || cleanFullName,
             },
             data.access_token,
             true
@@ -292,7 +326,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         return;
       } else {
         setIsLoading(false);
-        setErrorMessage(data.detail || 'Mã OTP không chính xác hoặc đã hết hạn.');
+        setErrorMessage(extractApiError(data, 'Mã OTP không chính xác hoặc đã hết hạn.'));
         return;
       }
     } catch (err) {
