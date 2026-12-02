@@ -131,6 +131,47 @@ class TestMilvusResilience(unittest.TestCase):
         self.assertLessEqual(len(row["category"].encode("utf-8")), 10)
         self.assertLessEqual(len(row["doc_id"].encode("utf-8")), 30)
 
+    def test_milvus_service_supports_zilliz_cloud_uri_and_token(self):
+        """Khi cấu hình MILVUS_URI + MILVUS_TOKEN (Zilliz Cloud), MilvusClient phải nhận đủ uri, token và timeout 15s."""
+        mock_client = MagicMock()
+        mock_client.has_collection.return_value = True
+        mock_client.get_load_state.return_value = {"state": "Loaded"}
+        mock_client.query.return_value = [{"count(*)": 37}]
+
+        cloud_uri = "https://in03-demo.serverless.gcp-us-west1.cloud.zilliz.com"
+        with patch.object(settings, "MILVUS_URI", cloud_uri), patch.object(
+            settings, "MILVUS_TOKEN", "zilliz-secret-token"
+        ), patch("backend.app.services.milvus_service.MilvusClient", return_value=mock_client) as mock_cls:
+            service = MilvusService()
+            stats = service.get_stats()
+
+        self.assertEqual(service.uri, cloud_uri)
+        self.assertEqual(service.timeout, 15.0)
+        self.assertTrue(stats["connected"])
+        mock_cls.assert_called_once_with(uri=cloud_uri, token="zilliz-secret-token", timeout=15.0)
+
+    def test_normalize_database_url_for_supabase_and_cloud_postgres(self):
+        """Chuẩn hóa postgres:// -> postgresql+psycopg2:// và tự gắn sslmode=require cho Supabase."""
+        from backend.app.core.config import normalize_database_url
+
+        supa_raw = "postgres://postgres.abc:pass123@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+        self.assertEqual(
+            normalize_database_url(supa_raw),
+            "postgresql+psycopg2://postgres.abc:pass123@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        )
+
+        supa_with_param = "postgresql://postgres.abc:pass123@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?connect_timeout=10"
+        self.assertEqual(
+            normalize_database_url(supa_with_param),
+            "postgresql+psycopg2://postgres.abc:pass123@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?connect_timeout=10&sslmode=require",
+        )
+
+        local_raw = "postgresql://finance_app:secret@localhost:5433/RAG_Chatbot"
+        self.assertEqual(
+            normalize_database_url(local_raw),
+            "postgresql+psycopg2://finance_app:secret@localhost:5433/RAG_Chatbot",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

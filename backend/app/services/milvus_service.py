@@ -25,10 +25,17 @@ class MilvusService:
     tự động thử kết nối lại 1 lần khi mất kết nối tạm thời và cắt an toàn chuỗi UTF-8 theo schema.
     """
 
-    def __init__(self, timeout: float = 5.0):
-        self.uri = f"http://{settings.MILVUS_HOST}:{settings.MILVUS_PORT}"
+    def __init__(self, timeout: Optional[float] = None):
+        configured_uri = (settings.MILVUS_URI or "").strip()
+        if configured_uri:
+            self.uri = configured_uri
+            self.token = (settings.MILVUS_TOKEN or "").strip()
+            self.timeout = 15.0 if timeout is None else timeout
+        else:
+            self.uri = f"http://{settings.MILVUS_HOST}:{settings.MILVUS_PORT}"
+            self.token = (settings.MILVUS_TOKEN or "").strip()
+            self.timeout = 5.0 if timeout is None else timeout
         self.collection_name = settings.MILVUS_COLLECTION_NAME
-        self.timeout = timeout
         self._client: Optional[MilvusClient] = None
         self._lock = threading.Lock()
         self._varchar_limits: Optional[Dict[str, int]] = None
@@ -40,7 +47,10 @@ class MilvusService:
     def _get_client(self) -> MilvusClient:
         with self._lock:
             if self._client is None:
-                self._client = MilvusClient(uri=self.uri, timeout=self.timeout)
+                kwargs: Dict[str, Any] = {"uri": self.uri, "timeout": self.timeout}
+                if self.token:
+                    kwargs["token"] = self.token
+                self._client = MilvusClient(**kwargs)
             return self._client
 
     def _reset_client(self) -> None:
